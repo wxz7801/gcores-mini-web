@@ -202,10 +202,7 @@ function HistoryList() {
 function HistoryRow({ radio, progress, at }: { radio: RadioListItem; progress: number; at: number }) {
   const nav = useNavigate()
   const playTrack = usePlayer((s) => s.playTrack)
-  const seek = usePlayer((s) => s.seek)
-  const currentId = usePlayer((s) => s.current?.radioId)
   const pct = radio.duration > 0 ? Math.min(100, (progress / radio.duration) * 100) : 0
-  const isCurrent = currentId === radio.id
 
   return (
     <div className="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-on-surface/[0.06] active:bg-on-surface/[0.1]">
@@ -231,11 +228,7 @@ function HistoryRow({ radio, progress, at }: { radio: RadioListItem; progress: n
       <button
         type="button"
         onClick={() => {
-          if (isCurrent) {
-            seek(progress)
-            return
-          }
-          void playTrack(toTrack(radio), []).then(() => seek(progress))
+          void playTrack(toTrack(radio), [], progress)
         }}
         aria-label="从上次位置继续"
         className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-primary text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1]"

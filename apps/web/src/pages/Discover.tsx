@@ -304,7 +304,6 @@ function ResumeRail() {
   const nav = useNavigate()
   const loggedIn = Boolean(getAuth())
   const playTrack = usePlayer((s) => s.playTrack)
-  const seek = usePlayer((s) => s.seek)
 
   const q = useQuery({
     queryKey: ['history', 'resume'],
@@ -354,7 +353,7 @@ function ResumeRail() {
               <button
                 type="button"
                 onClick={() => {
-                  void playTrack(toTrack(r.radio)).then(() => seek(r.progress))
+                  void playTrack(toTrack(r.radio), undefined, r.progress)
                 }}
                 className="relative block w-full"
                 aria-label={`继续播放 ${r.radio.title}`}

@@ -76,17 +76,34 @@ interface LastPlay {
   track: Track
   position: number
 }
-let lastTrack: Track | null = null
-let lastPosition = 0
+/** 唯一进度快照：只有音频归属匹配时才会被 captureProgress 更新 */
+let lastSnapshot: LastPlay | null = null
+/** 当前 <audio> 里实际挂载的是哪一期节目；null = 没有可信的音频归属 */
+let activeAudioRadioId: string | null = null
+/** 每次切歌/停止递增，过期的异步加载结果据此丢弃 */
+let transitionSeq = 0
+/** 恢复后尚未加载音频的起始位置；加载成功后清空 */
+let pendingStartPosition: number | null = null
+/** 等待 loadedmetadata / 设置起始位置期间屏蔽进度捕获 */
+let positioningAudio = false
 let restoreTimer: number | null = null
+let restoreScheduled = false
 
-function persistLast() {
-  if (!lastTrack) return
-  // 进度以音频元素为准：切歌后 store 里的 position 可能还没跟上
-  const el = document.getElementById('gcores-audio') as HTMLAudioElement | null
-  if (el && el.currentTime > 0) lastPosition = el.currentTime
+function captureProgress() {
+  if (positioningAudio) return
+  const cur = usePlayer.getState().current
+  if (!cur || activeAudioRadioId !== cur.radioId) return
+  const el = audio
+  if (!el || el.error) return
+  const t = el.currentTime
+  if (!Number.isFinite(t) || t < 0) return
+  lastSnapshot = { track: cur, position: t }
+}
+
+function persistNow() {
+  if (!lastSnapshot) return
   try {
-    const data: LastPlay = { track: lastTrack, position: Math.round(lastPosition) }
+    const data: LastPlay = { track: lastSnapshot.track, position: Math.round(lastSnapshot.position) }
     localStorage.setItem(LAST_KEY, JSON.stringify(data))
   } catch {
     /* 隐私模式 / 配额满，忽略 */
@@ -97,46 +114,138 @@ function readLast(): LastPlay | null {
   try {
     const raw = localStorage.getItem(LAST_KEY)
     if (!raw) return null
-    const data = JSON.parse(raw) as LastPlay
-    if (!data?.track?.radioId || !data.track.mediaType) return null
-    return data
+    const data = JSON.parse(raw) as Partial<LastPlay> | null
+    const track = data?.track
+    if (!track || typeof track !== 'object') return null
+    if (typeof track.radioId !== 'string' || !track.radioId) return null
+    if (typeof track.mediaType !== 'string' || !track.mediaType) return null
+    const pos = data?.position
+    if (typeof pos !== 'number' || !Number.isFinite(pos) || pos < 0) return null
+    let position = pos
+    if (typeof track.duration === 'number' && Number.isFinite(track.duration) && track.duration > 0) {
+      position = Math.min(position, track.duration)
+    }
+    return { track, position }
   } catch {
     return null
   }
 }
 
+/** 起始位置规则：非法值按 0；限制在 [0, duration)；距结尾不足 3 秒归一为 0 */
+function normalizeStartPosition(requested: number, track: Track): number {
+  if (typeof requested !== 'number' || !Number.isFinite(requested) || requested <= 0) return 0
+  const dur = track.duration
+  if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
+    if (requested >= dur - 3) return 0
+    return Math.min(requested, dur)
+  }
+  return requested
+}
+
+function waitForMetadata(el: HTMLAudioElement, seq: number): Promise<void> {
+  if (el.readyState >= 1) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      el.removeEventListener('loadedmetadata', onReady)
+      el.removeEventListener('error', onError)
+      el.removeEventListener('abort', onAbort)
+    }
+    const onReady = () => {
+      cleanup()
+      resolve()
+    }
+    const onError = () => {
+      cleanup()
+      if (seq !== transitionSeq) {
+        resolve()
+        return
+      }
+      reject(new Error('音频加载失败'))
+    }
+    const onAbort = () => {
+      // 替换 src 时旧加载会派发 abort；当前请求继续等新源的 loadedmetadata / error
+      if (seq === transitionSeq) return
+      cleanup()
+      reject(new DOMException('aborted', 'AbortError'))
+    }
+    el.addEventListener('loadedmetadata', onReady)
+    el.addEventListener('error', onError)
+    el.addEventListener('abort', onAbort)
+  })
+}
+
+/**
+ * 等元数据就绪后把 <audio> 放到起始位置，并把归一后的值同步回 Zustand / 快照 / 存储。
+ * 返回实际生效的位置；请求已过期时返回 null。
+ */
+async function seekToStart(
+  el: HTMLAudioElement,
+  requested: number,
+  track: Track,
+  seq: number,
+): Promise<number | null> {
+  positioningAudio = true
+  try {
+    let target = normalizeStartPosition(requested, track)
+    const commit = () => {
+      pendingStartPosition = target
+      lastSnapshot = { track, position: target }
+      usePlayer.setState({ position: target })
+      persistNow()
+    }
+    if (target !== requested) commit()
+    while (el.readyState < 1) {
+      if (seq !== transitionSeq) return null
+      await waitForMetadata(el, seq)
+      if (seq !== transitionSeq) return null
+    }
+    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : track.duration
+    if (target > 0 && typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
+      if (target >= dur - 3) {
+        target = 0
+        commit()
+      } else if (target >= dur) {
+        target = Math.max(0, dur - 0.1)
+        commit()
+      }
+    }
+    if (target > 0) el.currentTime = target
+    else if (el.currentTime !== 0) el.currentTime = 0
+    const actual = Number.isFinite(el.currentTime) && el.currentTime >= 0 ? el.currentTime : target
+    pendingStartPosition = actual
+    lastSnapshot = { track, position: actual }
+    usePlayer.setState({ position: actual })
+    persistNow()
+    return actual
+  } finally {
+    if (seq === transitionSeq) positioningAudio = false
+  }
+}
+
 /**
  * 恢复上次的节目与进度，但**不自动播放**（浏览器禁止无手势播放）。
- * 音频先停在原位置，用户点一次播放即可从那继续。
+ * 只恢复 UI 状态与待播放起点；音频在用户首次点播放时才加载。
  */
-async function restoreLast() {
+function restoreLast() {
   if (usePlayer.getState().current) return
   const last = readLast()
   if (!last) return
-  lastTrack = last.track
-  lastPosition = last.position
+  const track = last.track
+  const fm = isFmTrack(track)
+  const start = fm ? fmLivePosition(track) : normalizeStartPosition(last.position, track)
+  activeAudioRadioId = null
+  lastSnapshot = { track, position: fm ? 0 : start }
+  pendingStartPosition = fm ? null : start
   usePlayer.setState({
-    current: last.track,
-    position: isFmTrack(last.track) ? fmLivePosition(last.track) : last.position,
-    duration: last.track.duration,
+    current: track,
+    position: start,
+    duration: track.duration,
     playing: false,
+    loading: false,
+    error: null,
   })
-  try {
-    await loadAudio(last.track, usePlayer.getState().rate, usePlayer.getState().volume)
-    const el = getAudio()
-    // FM 伪直播不用断点续播：loadAudio 已按墙钟挂到直播位置，这里不再 seek 回旧进度
-    if (!isFmTrack(last.track)) {
-      const seekTo = () => {
-        const real = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : last.track.duration
-        if (last.position > 0 && last.position < real - 3) el.currentTime = last.position
-      }
-      if (el.readyState >= 1) seekTo()
-      else el.addEventListener('loadedmetadata', seekTo, { once: true })
-    }
-    setMediaSession(last.track)
-  } catch {
-    /* 音频源失效时保持封面与标题，点播放再报错 */
-  }
+  if (!fm && start !== last.position) persistNow()
+  setMediaSession(track)
 }
 
 /** 进度每 5 秒落盘一次，别在 timeupdate 里逐帧写 localStorage */
@@ -145,14 +254,18 @@ function schedulePersist() {
   if (persistTimer !== null) return
   persistTimer = window.setTimeout(() => {
     persistTimer = null
-    persistLast()
+    persistNow()
   }, 5000)
 }
 
 /** 恢复只尝试一次，且要晚于路由与登录态初始化 */
 export function restoreLastSession() {
-  if (restoreTimer !== null) return
-  restoreTimer = window.setTimeout(() => void restoreLast(), 300)
+  if (restoreScheduled || restoreTimer !== null) return
+  restoreScheduled = true
+  restoreTimer = window.setTimeout(() => {
+    restoreTimer = null
+    restoreLast()
+  }, 300)
 }
 
 interface PlayerState {
@@ -178,7 +291,7 @@ interface PlayerState {
   /** 接上自定义队列并从第一首开始播；之后 next/prev 都在这条队列里走 */
   playCustomQueue: (tracks: Track[]) => void
   setQueue: (tracks: Track[], startIndex?: number) => void
-  playTrack: (track: Track, queue?: Track[]) => Promise<void>
+  playTrack: (track: Track, queue?: Track[], startPosition?: number) => Promise<boolean>
   toggle: () => void
   next: () => void
   prev: () => void
@@ -247,10 +360,16 @@ function destroyHls() {
 
 /** 挂载 HLS 流。hls.js 体积不小，所以按需动态加载，不进首屏包。
  *  startPosition：FM 伪直播的起播位置（秒），让 hls.js 直接从对应分片开始拉。 */
-async function attachHls(el: HTMLAudioElement, url: string, startPosition = 0) {
-  destroyHls()
+async function attachHls(
+  el: HTMLAudioElement,
+  url: string,
+  startPosition: number,
+  seq: number,
+): Promise<boolean> {
+  if (seq !== transitionSeq) return false
   // Safari / iOS 原生支持 m3u8，交给浏览器自己处理；起播位置在元数据就绪后补一次 seek
   if (el.canPlayType('application/vnd.apple.mpegurl')) {
+    destroyHls()
     el.src = url
     if (startPosition > 0) {
       const seekOnce = () => {
@@ -259,40 +378,83 @@ async function attachHls(el: HTMLAudioElement, url: string, startPosition = 0) {
       if (el.readyState >= 1) seekOnce()
       else el.addEventListener('loadedmetadata', seekOnce, { once: true })
     }
-    return
+    return true
   }
   const { default: Hls } = await import('hls.js')
+  if (seq !== transitionSeq) return false
   if (!Hls.isSupported()) throw new Error('当前浏览器不支持 HLS 播放')
+  destroyHls()
   const instance = new Hls({ enableWorker: true, lowLatencyMode: false, startPosition })
   instance.loadSource(url)
   instance.attachMedia(el)
   hls = instance as unknown as typeof hls
+  return true
 }
 
-/** 把某期节目挂到 audio 元素上（不播放）： restore 与正常播放共用 */
-async function loadAudio(track: Track, rate: number, volume: number) {
-  const el = getAudio()
-  let url: string
-  if (track.mediaType === 'protected_audio') {
-    if (!getAuth()) throw new Error('这期节目需要登录机核账号')
-    const session = await startListeningSession(track.radioId, getDeviceId())
-    url = session.url
-    releaseSession = { id: session.sessionId ?? null, tracked: session.tracked && Boolean(session.sessionId) }
-    if (releaseSession.id && releaseSession.tracked) startHeartbeat(releaseSession.id, session.heartbeatInterval)
-    usePlayer.setState({ sessionId: session.sessionId ?? null, tracked: session.tracked })
-  } else {
-    url = await resolveFreeUrl(track)
-    usePlayer.setState({ sessionId: null, tracked: false })
+interface AudioLoadResult {
+  sessionId: string | null
+  tracked: boolean
+}
+
+/** 把某期节目挂到 audio 元素上（不播放）。过期请求返回 null 并释放自己新建的资源。 */
+async function loadAudio(
+  track: Track,
+  rate: number,
+  volume: number,
+  seq: number,
+): Promise<AudioLoadResult | null> {
+  let session: { id: string | null; tracked: boolean; trackedRaw: boolean; interval: number } | null = null
+  try {
+    let url: string
+    if (track.mediaType === 'protected_audio') {
+      if (!getAuth()) throw new Error('这期节目需要登录机核账号')
+      const res = await startListeningSession(track.radioId, getDeviceId())
+      const id = res.sessionId ?? null
+      const tracked = res.tracked && Boolean(res.sessionId)
+      if (seq !== transitionSeq) {
+        releaseSessionAsync(id, tracked)
+        return null
+      }
+      session = { id, tracked, trackedRaw: res.tracked, interval: res.heartbeatInterval }
+      url = res.url
+    } else {
+      url = await resolveFreeUrl(track)
+      if (seq !== transitionSeq) return null
+    }
+    if (seq !== transitionSeq) {
+      if (session) releaseSessionAsync(session.id, session.tracked)
+      return null
+    }
+    const el = getAudio()
+    if (track.playback === 'hls') {
+      const attached = await attachHls(el, url, fmLivePosition(track), seq)
+      if (!attached) {
+        if (session) releaseSessionAsync(session.id, session.tracked)
+        return null
+      }
+    } else {
+      destroyHls()
+      el.src = url
+    }
+    if (seq !== transitionSeq) {
+      if (session) releaseSessionAsync(session.id, session.tracked)
+      return null
+    }
+    if (session) {
+      releaseSession = { id: session.id, tracked: session.tracked }
+      if (session.id && session.tracked) startHeartbeat(session.id, session.interval)
+    } else {
+      releaseSession = { id: null, tracked: false }
+    }
+    activeAudioRadioId = track.radioId
+    // FM 是墙钟伪直播：倍速一旦不为 1 就会和「此刻该播到哪」脱节，锁死 1（对齐官网）
+    el.playbackRate = isFmTrack(track) ? 1 : rate
+    el.volume = volume
+    return { sessionId: session?.id ?? null, tracked: session?.trackedRaw ?? false }
+  } catch (err) {
+    if (session) releaseSessionAsync(session.id, session.tracked)
+    throw err
   }
-  if (track.playback === 'hls') await attachHls(el, url, fmLivePosition(track))
-  else {
-    destroyHls()
-    el.src = url
-  }
-  // FM 是墙钟伪直播：倍速一旦不为 1 就会和「此刻该播到哪」脱节，锁死 1（对齐官网）
-  el.playbackRate = isFmTrack(track) ? 1 : rate
-  el.volume = volume
-  return url
 }
 
 function clearHeartbeat() {
@@ -302,17 +464,18 @@ function clearHeartbeat() {
   }
 }
 
-async function releaseCurrentSession() {
+function releaseSessionAsync(id: string | null, tracked: boolean) {
+  if (!id || !tracked) return
+  void releaseListeningSession(id).catch(() => {
+    /* 释放失败不影响本地播放 */
+  })
+}
+
+function releaseCurrentSession() {
   clearHeartbeat()
   const { id, tracked } = releaseSession
   releaseSession = { id: null, tracked: false }
-  if (id && tracked) {
-    try {
-      await releaseListeningSession(id)
-    } catch {
-      /* 释放失败不影响本地播放 */
-    }
-  }
+  releaseSessionAsync(id, tracked)
 }
 
 function startHeartbeat(sessionId: string, intervalSec: number) {
@@ -320,6 +483,7 @@ function startHeartbeat(sessionId: string, intervalSec: number) {
   heartbeatTimer = window.setInterval(async () => {
     try {
       const res = await heartbeatListeningSession(sessionId)
+      if (releaseSession.id !== sessionId) return
       if (!res.tracked) {
         // 会话失效：停止并提示
         clearHeartbeat()
@@ -412,31 +576,50 @@ export const usePlayer = create<PlayerState>((set, get) => {
     bound = true
     const el = getAudio()
     el.addEventListener('timeupdate', () => {
-      set({ position: el.currentTime })
       const cur = get().current
-      if (cur) {
-        lastTrack = cur
-        lastPosition = el.currentTime
-        schedulePersist()
-      }
+      if (!cur || activeAudioRadioId !== cur.radioId || positioningAudio || el.error) return
+      const t = el.currentTime
+      if (!Number.isFinite(t) || t < 0) return
+      set({ position: t })
+      lastSnapshot = { track: cur, position: t }
+      schedulePersist()
     })
     el.addEventListener('durationchange', () => {
-      if (Number.isFinite(el.duration)) set({ duration: el.duration })
+      const cur = get().current
+      if (cur && activeAudioRadioId === cur.radioId && Number.isFinite(el.duration)) set({ duration: el.duration })
     })
     el.addEventListener('play', () => {
+      const cur = get().current
+      if (!cur || activeAudioRadioId !== cur.radioId) return
       set({ playing: true })
       syncPlaybackState()
     })
     el.addEventListener('pause', () => {
-      set({ playing: false })
-      syncPlaybackState()
+      const cur = get().current
+      if (cur && activeAudioRadioId === cur.radioId) {
+        set({ playing: false })
+        syncPlaybackState()
+      }
+      captureProgress()
+      persistNow()
     })
-    el.addEventListener('waiting', () => set({ loading: true }))
-    el.addEventListener('playing', () => set({ loading: false }))
+    el.addEventListener('waiting', () => {
+      const cur = get().current
+      if (cur && activeAudioRadioId === cur.radioId) set({ loading: true })
+    })
+    el.addEventListener('playing', () => {
+      const cur = get().current
+      if (cur && activeAudioRadioId === cur.radioId) set({ loading: false })
+    })
+    el.addEventListener('seeked', () => {
+      captureProgress()
+      persistNow()
+    })
     el.addEventListener('ended', () => {
       const cur = get().current
+      if (!cur || activeAudioRadioId !== cur.radioId) return
       // FM 是无限循环的伪直播：播到结尾就按墙钟重新加入，而不是切下一首
-      if (cur && isFmTrack(cur)) {
+      if (isFmTrack(cur)) {
         el.currentTime = fmLivePosition(cur)
         void el.play()
         return
@@ -449,7 +632,16 @@ export const usePlayer = create<PlayerState>((set, get) => {
       }
       get().next()
     })
-    el.addEventListener('error', () => set({ error: '音频加载失败', loading: false }))
+    el.addEventListener('error', () => {
+      const cur = get().current
+      if (!cur || activeAudioRadioId !== cur.radioId) return
+      // 保留最后可信进度，下一次点播放重新加载时从该位置继续，而不是回退到 0
+      const pos = lastSnapshot && lastSnapshot.track.radioId === cur.radioId ? lastSnapshot.position : get().position
+      if (Number.isFinite(pos) && pos >= 0) pendingStartPosition = pos
+      persistNow()
+      activeAudioRadioId = null
+      set({ error: '音频加载失败', loading: false, playing: false })
+    })
     bindMediaSessionActions()
   }
 
@@ -480,9 +672,25 @@ export const usePlayer = create<PlayerState>((set, get) => {
       set({ queue: tracks, index: startIndex ?? get().index })
     },
 
-    async playTrack(track, nextQueue) {
+    async playTrack(track, nextQueue, startPosition = 0) {
+      const seq = ++transitionSeq
+      // 先保存旧曲目的真实进度，再拆掉旧音频
+      captureProgress()
+      persistNow()
+      pendingStartPosition = null
+      positioningAudio = false
+      activeAudioRadioId = null
+      const el = getAudio()
+      el.pause()
+      clearHeartbeat()
+      destroyHls()
+      releaseCurrentSession()
+
       const queue = nextQueue ?? get().queue
       const idx = queue.findIndex((t) => t.radioId === track.radioId)
+      const fm = isFmTrack(track)
+      const start = fm ? 0 : normalizeStartPosition(startPosition, track)
+      pendingStartPosition = start
 
       set({
         queue,
@@ -490,30 +698,49 @@ export const usePlayer = create<PlayerState>((set, get) => {
         current: track,
         loading: true,
         error: null,
-        position: 0,
+        playing: false,
+        position: fm ? fmLivePosition(track) : start,
         duration: track.duration,
       })
 
       try {
-        await releaseCurrentSession()
-        await loadAudio(track, get().rate, get().volume)
-        const el = getAudio()
+        const loaded = await loadAudio(track, get().rate, get().volume, seq)
+        if (!loaded || seq !== transitionSeq) return false
+        set({ sessionId: loaded.sessionId, tracked: loaded.tracked })
+        // 新音频已成功挂载，才原子替换快照，避免加载中刷新写入「新曲目 + 旧进度」
+        lastSnapshot = { track, position: start }
+        persistNow()
+        if (seq !== transitionSeq) return false
+        if (!fm) {
+          const positioned = await seekToStart(el, start, track, seq)
+          if (positioned === null || seq !== transitionSeq) return false
+        }
+        if (seq !== transitionSeq) return false
         await el.play()
+        if (seq !== transitionSeq) return false
         setMediaSession(track)
         syncPlaybackState()
-        lastTrack = track
-        lastPosition = el.currentTime || 0
-        persistLast()
-        set({ loading: false })
+        pendingStartPosition = null
+        const actual = Number.isFinite(el.currentTime) && el.currentTime >= 0 ? el.currentTime : 0
+        lastSnapshot = { track, position: actual }
+        set({ loading: false, playing: !el.paused, position: actual })
+        persistNow()
+        return true
       } catch (err) {
+        if (seq !== transitionSeq) return false
         set({ error: humanizeError(err), loading: false, playing: false })
+        return false
       }
     },
 
     toggle() {
-      const el = getAudio()
       const cur = get().current
       if (!cur) return
+      if (activeAudioRadioId !== cur.radioId) {
+        void get().playTrack(cur, get().queue, pendingStartPosition ?? 0)
+        return
+      }
+      const el = getAudio()
       if (el.paused) {
         // FM 暂停后再播＝重新加入直播：按墙钟重算位置，而不是从暂停处继续（对齐官网）
         if (isFmTrack(cur)) el.currentTime = fmLivePosition(cur)
@@ -583,6 +810,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!Number.isFinite(el.duration)) return
       el.currentTime = Math.min(Math.max(sec, 0), el.duration)
       set({ position: el.currentTime })
+      captureProgress()
+      persistNow()
     },
 
     skip(delta) {
@@ -635,28 +864,60 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     stop() {
-      lastTrack = null
-      lastPosition = 0
+      transitionSeq++
+      if (persistTimer !== null) {
+        window.clearTimeout(persistTimer)
+        persistTimer = null
+      }
+      pendingStartPosition = null
+      activeAudioRadioId = null
+      positioningAudio = false
+      lastSnapshot = null
       try {
         localStorage.removeItem(LAST_KEY)
       } catch {
         /* ignore */
       }
       destroyHls()
-      getAudio().pause()
-      getAudio().removeAttribute('src')
-      void releaseCurrentSession()
-      set({ playing: false, current: null, position: 0, sessionId: null, tracked: false })
+      const el = getAudio()
+      el.pause()
+      el.removeAttribute('src')
+      releaseCurrentSession()
+      set({ playing: false, current: null, loading: false, error: null, position: 0, sessionId: null, tracked: false })
     },
   }
 })
 
 /** 页面卸载前尽量归还收听会话时长 */
 window.addEventListener('pagehide', () => {
-  persistLast()
+  captureProgress()
+  persistNow()
+  clearHeartbeat()
   const { id, tracked } = releaseSession
   releaseSession = { id: null, tracked: false }
   if (id && tracked) {
     void releaseListeningSession(id).catch(() => {})
   }
+})
+
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted) return
+  activeAudioRadioId = null
+  positioningAudio = false
+  const state = usePlayer.getState()
+  if (!state.current) return
+  const pos =
+    lastSnapshot && lastSnapshot.track.radioId === state.current.radioId ? lastSnapshot.position : state.position
+  if (Number.isFinite(pos) && pos >= 0) pendingStartPosition = pos
+})
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return
+  captureProgress()
+  persistNow()
+})
+
+document.addEventListener('freeze', () => {
+  captureProgress()
+  persistNow()
 })
