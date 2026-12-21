@@ -288,6 +288,10 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
   // 算出来的偏移会被夹住，后面高度一涨就停在中途，看起来就是「滚到一半卡住 / 空白」。
   // 所以等两帧 + 图片 load/decode 之后再解除。
   const [painted, setPainted] = useState(false)
+  // 用户划走了、当前章节不在可视区里 → 顶出一颗「返回当前播放」
+  const [awayFromCurrent, setAwayFromCurrent] = useState(false)
+  // 程序滚动（自动居中 / 点按钮回去）期间不判定，避免按钮闪一下
+  const programmatic = useRef(false)
   useEffect(() => {
     let done = false
     const finish = () => {
@@ -402,8 +406,6 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
 
   if (!timelines.length) return null
 
-  // 用户划走了、当前章节不在可视区里 → 顶出一颗「返回当前播放」
-  const [awayFromCurrent, setAwayFromCurrent] = useState(false)
   const checkAway = () => {
     const box = boxRef.current
     if (!box || !activeId) {
@@ -422,8 +424,6 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
     setAwayFromCurrent(!visible)
   }
 
-  // 程序滚动（自动居中 / 点按钮回去）期间不判定，避免按钮闪一下
-  const programmatic = useRef(false)
   const scrollAuto = (top: number) => {
     programmatic.current = true
     boxRef.current?.scrollTo({ top, behavior: 'smooth' })

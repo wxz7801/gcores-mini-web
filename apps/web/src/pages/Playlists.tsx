@@ -76,10 +76,10 @@ export function PlaylistDetailPage() {
   const addAll = useQueueStore((s) => s.addId)
   const album = info.data
   const list = items.data?.items ?? []
+  const [started, setStarted] = useState(false)
   // 反过来：从播单入口点进来但其实是本有声书 → 交给有声书详情
   if (album && album.kind === 'audiobook') return <Navigate replace to={`/album/${album.id}`} />
   const total = items.data?.total || list.length
-  const [started, setStarted] = useState(false)
 
   // 总时长：已加载到的节目累加（100 期以内是准确的）
   const totalSec = list.reduce((n, r) => n + (r.duration || 0), 0)
