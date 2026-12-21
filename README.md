@@ -50,23 +50,21 @@ pnpm preview
 
 ### 竖屏（`orientation: portrait` 或宽度 < 900px）
 
-单列 + 底部常驻迷你播放条 + 一条**悬浮胶囊导航**（发现 / 播单 / 有声书 / 我的）浮在播放条上方居中。
+单列 + 底部常驻迷你播放条 + 底部导航。`PlayerBar` 与 `FloatingNav` 由 `AppShell` 按文档流上下堆叠，导航保留 safe-area 外边距，不使用第二套固定底栏。
 任何可点元素都不贴屏幕边缘 8px 以内，避免被系统手势区误触。
 有声书在竖屏是 2 列方图（原来的 3 列在 390px 下书名会挤成三行）。
 
 ### 横屏（`min-width: 900px` 且 `landscape`）
 
-- **左侧 1/3 是「舞台区」**：`--dead-zone: clamp(280px, 32vw, 460px)`。这块靠近车机/支架的物理按键与旋钮，**容器 `pointer-events: none`**，只有内部标了 `.stage-interactive` 的播放面板接收事件。
-- 舞台区内容（对齐机核 App 的播放条）：顶部整期信息（封面 + 标题 + DJ + 「N 段」）→ **时间轴卡片流**（时间戳 pill + 16:9 配图 + 标题 + 简介，当前段高亮并自动跟随滚动，点击跳转）→ 两端时间戳 + 细进度线（带章节刻痕）→ 一排图标化控制（−15s / 上一集 / 播放 / 下一集 / +15s）→ 次操作**只留图标**（点赞 / 倍速 / 评论 / 循环 / 展开）。
-- 中间内容区限宽 1440px 居中，超宽屏 1600px。
-- **底部常驻播放条**：不管有没有在播，底部永远有一条（没播时是「选择一期节目开始收听」的占位条），不需要滚动就能看到播放控制。
-- **悬浮胶囊导航**：横竖屏都浮在底部中间（横屏在内容区下方居中，即「右侧节目区的底部中间」），`backdrop-blur`，不带环形进度。
-- 左侧舞台的时间轴是**官方 App 的卡片流**：每段 = 时间戳 pill + 16:9 配图 + 标题 + 简介，正在播放的一段高亮并自动跟随滚动；下方控制行只保留图标。
-- 全屏播放页：`left-[var(--dead-zone)]`，让开左侧舞台区。
+- **左侧是舞台区**：`--dead-zone: clamp(280px, 32vw, 460px)`。舞台容器 `pointer-events: none`，只有内部标了 `.stage-interactive` 的播放面板接收事件。
+- 右侧内容区限宽 1440px，超宽屏 1600px；横屏底部导航是独立的 fixed dock，不改变 Stage、`--dead-zone` 或主内容滚动契约。
+- **FloatingNav 以整个 viewport 居中**：包装层使用 `inset-x-0 bottom-4`，dock 最大宽度 640px。它不再以 `--dead-zone` 之后的右侧内容区为定位基准，因此 1440px 视口下 dock 中心为 720px。
+- 底部导航保留四个入口：发现、播单、有声书、我的；路径、active pill、可访问名称和触控反馈不变。
 
 ### 导航与滚动
 
-- 竖屏：底部悬浮胶囊（`fixed`，距底部 84px，避开迷你播放条），不带环形进度；内容区 `pb-[104px]` 保证最后一条不被压住。
+- 竖屏：`PlayerBar` 在导航上方，二者按 `--bottom-stack-height` 预留空间；导航不是额外 fixed 层。
+- 横屏：dock 距视口底部 16px，内容底部占位继续使用 `--bottom-stack-height = calc(var(--nav-bar-height) + 16px)`。
 - 首页头部（标题 + 搜索 + 队列 + 四个页签）`sticky` 常驻，不再有滚动后浮出的第二套页签。
 
 两套布局通过 `hooks/useLayout.ts` 的 `useWideLandscape()`（`useSyncExternalStore` + `matchMedia`）**只渲染一套**，不会出现同一页面挂载两份导致重复请求。
@@ -124,6 +122,15 @@ pnpm preview
 ### 17. `cleanText` 不要用 `\s+` 压缩空白
 `\s` 包含换行符，`.replace(/\s+/g, ' ')` 会把多行正文的换行也压成空格，渲染出来就是「原 来」这种断字。`lib/format.ts` 只压缩**连续两个以上**的 `[ \t\u3000]`，单个换行原样保留；同时清掉零宽字符（`\u200b-\u200f`、`\u202a-\u202e`、`\u2060`、`\ufeff`）。
 
+### 时间轴焦点卡片与触摸滚动
+
+`/radio/:id` 的时间轴是详情页内独立的纵向滚动容器，不会把简介、评论或「更多节目」卷进同一层滚动。
+
+- `sm` 以下保持图片先行单列，媒体区域 `aspect-[16/9] w-full object-contain`，不裁切原图。
+- `sm` 以上非当前章节使用 `sm:w-[280px] xl:w-[320px]`；当前播放章节使用 `sm:w-[min(440px,52%)] xl:w-[440px]`，通过真实 flex 宽度放大，不使用 transform。
+- 当前章节保留 primary 左侧指示条、primary ring、primary 标题/箭头、`surface-container-high` 背景，并增加 `--m3-elevation-1` 阴影；不使用整块 `primary-container`。
+- 滚动容器使用 `snap-y snap-proximity`，章节按钮使用 `snap-center`。程序化跟随仍只由 `centerOn` 驱动，手动滚动仍触发「返回当前播放」。
+
 ## 4.5 视觉规范：Material Design 3
 
 界面按 [Material 3](https://m3.material.io/) 的语义角色组织，规则来源是 `gdlbo/material-skill`（`SKILL.md`）。要点：
@@ -134,14 +141,24 @@ pnpm preview
   - 界面里不再出现 `bg-ink` / `bg-card` / `text-[#8a92a3]` 这类字面色，全部改成语义类（`bg-surface` / `bg-surface-container-high` / `text-on-surface-variant`）。
 - **不磨砂**：所有 `backdrop-blur` 已清除。吸顶头统一 `bg-surface-container-low` + 底部一条 `border-outline-variant`，不再用半透明叠层。
 - **阴影只给真实重叠**：只有 `QueueMenu` 和倍速菜单（浮层）用 `--m3-elevation-2`，其余靠色调分层（surface-container-low / -high / -highest）。
-- **containment 预算 1:3**：评论回复区去掉了卡片底色，改成左侧 2px `border-outline-variant` 细线，避免「卡片套卡片」；时间轴当前章节也只用 `bg-primary-container` 一层，不再叠 ring。
+- **containment 预算 1:3**：评论回复区去掉了卡片底色，改成左侧 2px `border-outline-variant` 细线，避免「卡片套卡片」；时间轴当前章节使用 `surface-container-high`、primary 指示条、ring 与 elevation 阴影形成焦点层级，不使用整块 `primary-container`。
 - **状态层**：hover 8% / pressed 10%（`bg-on-surface/[0.08]`、`bg-on-surface/[0.1]`），没有画面级的放大或变色动画。
 - **主题切换**：开关在「我的」页页头（未登录态也有），写 `localStorage['gcores.theme.v1']`，首帧由 `index.html` 里的内联脚本先设 `data-theme`，避免浅色用户看到一闪的深色。默认跟随 `prefers-color-scheme`。
-- **组件对应**：底部导航是 M3 navigation bar（`bg-surface-container` + 激活胶囊 `bg-secondary-container`）；页面内页签是 primary tabs（3px 下划线 + `text-primary`）；筛选是 M3 filter chip（选中 `secondary-container`，未选中 `outline` 描边）；登录页的分段控件是 segmented button。
+- **组件对应**：底部导航是 M3 navigation dock（`bg-surface-container-high` + `border-outline-variant` + 阴影，激活胶囊使用 `bg-secondary-container text-on-secondary-container`）；页面内页签是 primary tabs（3px 下划线 + `text-primary`）；筛选是 M3 filter chip（选中 `secondary-container`，未选中 `outline` 描边）；登录页的分段控件是 segmented button。
 
 新增组件时请沿用以上类名，不要把 hex 写回 TSX；确实需要的媒体叠层用 `--m3-scrim` / `--m3-media-overlay`。
 
 ---
+
+## 4.6 本地检查
+
+```bash
+# 仓库根目录执行
+npx --yes pnpm --dir apps/web lint
+npx --yes pnpm --dir apps/web build
+```
+
+`build` 会同时运行 TypeScript 项目构建与 Vite 生产构建，产物写入 `apps/web/dist/`。开发服务器默认监听 `http://localhost:5273/`；需要覆盖端口时可传 `--port`。
 
 ## 5. 部署：反向代理
 

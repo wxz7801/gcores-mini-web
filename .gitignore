@@ -14,3 +14,4 @@ pnpm-lock.yaml.bak
 *.log
 # 会话工具（omp）本地配置
 WATCHDOG.yml
+shots/
