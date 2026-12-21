@@ -58,11 +58,18 @@
   /* 横屏左侧禁区宽度，竖屏为 0。竖屏禁区：只要不点左侧 1/4 即可，
      横屏需要给舞台区让位。 */
   --dead-zone: 0px;
+  /* 底部堆叠高度集中在这里：内容区的底部占位 = --bottom-stack-height + safe-area。
+     竖屏是「迷你播放条 + 主导航」，横屏只有主导航（播放控制在左侧舞台）。 */
+  --player-bar-height: 68px;
+  --nav-bar-height: 64px;
+  --bottom-stack-height: calc(var(--player-bar-height) + var(--nav-bar-height));
 }
 
 @media (min-width: 900px) and (orientation: landscape) {
   :root {
     --dead-zone: clamp(280px, 32vw, 460px);
+    /* 横屏底栏是悬浮 dock：底部留 16px 外边距，内容区占位相应多留 16px */
+    --bottom-stack-height: calc(var(--nav-bar-height) + 16px);
   }
 }
 
@@ -81,10 +88,10 @@ body,
   overflow: clip;
 }
 
-/* 竖屏禁止横滑回退手势，保留列表内部横向滚动 */
+/* 竖屏禁止横滑回退手势，保留列表内部横向滚动（chip rail / 接着听） */
 body {
   overscroll-behavior-x: contain;
-  touch-action: pan-y;
+  touch-action: manipulation;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -103,30 +110,28 @@ textarea {
   justify-content: center;
 }
 
-/* 触屏「视觉小、热区大」：在任何视口下都把热区撑到 44px 见方，
-   但不用改到每个组件里——绝对定位的伪元素不吃布局，放大不挤排版。
-   图片右侧会覆盖一层播放热区（透明 click 层），所以这里只放大按钮与链接的命中区，
-   真正叠在图层里的小圆钮（卡片播放/＋）由各自组件显式给足 44px。 */
-button,
-a[role='button'],
-[role='button'] {
-  position: relative;
+/* 触控热区不再用全局伪元素放大（会覆盖相邻按钮的命中区）；
+   所有按钮由组件自身给出 ≥44/48px 的明确盒子。 */
+button:focus-visible,
+a:focus-visible,
+[role='button']:focus-visible,
+[role='slider']:focus-visible {
+  outline: 2px solid var(--m3-primary);
+  outline-offset: 2px;
 }
-button::after,
-a[role='button']::after,
-[role='button']::after {
-  content: '';
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: max(100%, 44px);
-  height: max(100%, 44px);
-  transform: translate(-50%, -50%);
-  /* 不接事件：只是把命中盒撑大，点击仍落到按钮本身 */
-  pointer-events: none;
+button:disabled {
+  cursor: default;
 }
-/* 整块可点的卡片（<button> 里包着 <article>）不需要额外撑大 */
-button.block::after {
-  display: none;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

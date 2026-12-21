@@ -1,9 +1,14 @@
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { CoverImage } from './CoverImage'
 import type { RadioListItem } from '../api/gcores'
 import { coverUrl, formatTime, relativeDate } from '../lib/format'
 import { usePlayer, type Track } from '../store/player'
+import { useQueueStore } from '../store/queue'
 import { cn } from '../lib/format'
+import { Icon } from './Icon'
+import { IconButton } from './Button'
+import { QueueMenu } from './QueueMenu'
 
 export function toTrack(r: RadioListItem, audioFile?: string | null): Track {
   return {
@@ -23,7 +28,11 @@ export function toTrack(r: RadioListItem, audioFile?: string | null): Track {
   }
 }
 
-/** 列表行：封面 + 标题 + 元信息 + 圆形播放钮 */
+/**
+ * 列表行：封面 + 标题 + 元信息 + 播放 + 队列。
+ * 整行导航、播放、队列是三个互不覆盖的可点区域，命中区都 ≥48px；
+ * 标题区域 min-w-0 截断，不会挤掉右侧操作。
+ */
 export function RadioRow({
   radio,
   queue,
@@ -33,39 +42,46 @@ export function RadioRow({
   queue: RadioListItem[]
   onPlay?: () => void
 }) {
-  const nav = useNavigate()
   const currentId = usePlayer((s) => s.current?.radioId)
   const playing = usePlayer((s) => s.playing)
   const playTrack = usePlayer((s) => s.playTrack)
   const toggle = usePlayer((s) => s.toggle)
+  const queued = useQueueStore((s) => s.ids.includes(radio.id))
+  const [menuOpen, setMenuOpen] = useState(false)
   const isCurrent = currentId === radio.id
   const isPlaying = isCurrent && playing
 
   return (
-    <div className="flex items-center gap-3 px-4 py-2">
-      <button
-        type="button"
-        onClick={() => nav(`/radio/${radio.id}`)}
-        className="h-[56px] w-[56px] shrink-0 overflow-hidden rounded-lg bg-surface-container"
+    <div className={cn('relative flex items-center gap-2 px-3 py-1.5', menuOpen && 'z-30')}>
+      <Link
+        to={`/radio/${radio.id}`}
+        tabIndex={-1}
         aria-label={radio.title}
+        className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <CoverImage src={coverUrl(radio.cover, 160)} className="h-full w-full object-cover" />
-      </button>
+      </Link>
 
-      <button type="button" onClick={() => nav(`/radio/${radio.id}`)} className="min-w-0 flex-1 text-left">
-        <div className="line-clamp-2 text-[16px] leading-[1.35] text-on-surface">{radio.title}</div>
-        <div className="mt-1 flex items-center gap-1.5 truncate text-[13px] text-on-surface-variant">
-          {radio.isRequirePrivilege && <span className="rounded bg-timeline-container px-1 text-[12px] text-on-timeline-container">GPASS</span>}
+      <Link
+        to={`/radio/${radio.id}`}
+        className="flex min-h-[48px] min-w-0 flex-1 flex-col justify-center text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <span className="line-clamp-2 text-[15px] leading-[1.35] text-on-surface sm:text-[16px]">{radio.title}</span>
+        <span className="mt-1 flex items-center gap-1.5 truncate text-[13px] text-on-surface-variant">
+          {radio.isRequirePrivilege && (
+            <span className="shrink-0 rounded bg-timeline-container px-1 text-[12px] text-on-timeline-container">GPASS</span>
+          )}
           <span className="truncate">{radio.categories[0]?.name ?? '播客'}</span>
-          <span>·</span>
-          <span>{formatTime(radio.duration)}</span>
-          <span>·</span>
-          <span className="shrink-0">{relativeDate(radio.publishedAt)}</span>
-        </div>
-      </button>
+          <span className="shrink-0">·</span>
+          <span className="shrink-0">{formatTime(radio.duration)}</span>
+          <span className="hidden shrink-0 sm:inline">·</span>
+          <span className="hidden shrink-0 sm:inline">{relativeDate(radio.publishedAt)}</span>
+        </span>
+      </Link>
 
-      <button
-        type="button"
+      <IconButton
+        label={isPlaying ? '暂停' : '播放'}
+        variant={isCurrent ? 'filled' : 'outlined'}
         onClick={() => {
           if (isCurrent) {
             toggle()
@@ -75,25 +91,21 @@ export function RadioRow({
           void playTrack(toTrack(radio), queue.map((r) => toTrack(r)))
           onPlay?.()
         }}
-        aria-label={isPlaying ? '暂停' : '播放'}
-        className={cn(
-          'flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-          isCurrent
-            ? 'border-primary bg-primary text-on-primary'
-            : 'border-primary text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1]',
-        )}
       >
-        {isPlaying ? (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <rect x="6" y="4" width="4" height="16" rx="1" />
-            <rect x="14" y="4" width="4" height="16" rx="1" />
-          </svg>
-        ) : (
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 4l14 8-14 8z" />
-          </svg>
-        )}
-      </button>
+        <Icon name={isPlaying ? 'pause' : 'play_arrow'} size={22} />
+      </IconButton>
+
+      <IconButton
+        label={queued ? '已在队列中' : '加入播放队列'}
+        variant={queued ? 'tonal' : 'standard'}
+        aria-haspopup="dialog"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen(true)}
+      >
+        <Icon name={queued ? 'check' : 'playlist_play'} size={22} />
+      </IconButton>
+
+      {menuOpen && <QueueMenu track={toTrack(radio)} onClose={() => setMenuOpen(false)} />}
     </div>
   )
 }

@@ -139,7 +139,7 @@ export function SeriesPage() {
               setLimit(80)
             }}
             className={cn(
-              'shrink-0 rounded-full px-3.5 py-2 text-[15px] whitespace-nowrap',
+              'inline-flex min-h-[44px] shrink-0 items-center rounded-full px-3.5 text-[15px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
               season === t.key
                 ? 'border border-transparent bg-secondary-container text-on-secondary-container'
                 : 'border border-outline text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]',
@@ -222,7 +222,7 @@ function SeriesRow({ ep, current, queue }: { ep: Episode; current: boolean; queu
         <CoverImage src={coverUrl(r.cover, 160)} className="h-full w-full object-cover" />
       </button>
 
-      <button type="button" onClick={() => nav(`/radio/${r.id}`)} className="min-w-0 flex-1 text-left">
+      <button type="button" onClick={() => nav(`/radio/${r.id}`)} className="min-h-[48px] min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         <div className="line-clamp-2 text-[16px] leading-[1.35] text-on-surface">{r.title}</div>
         <div className="mt-1 flex items-center gap-1.5 truncate text-[13px] text-on-surface-variant">
           <span>{formatTime(r.duration)}</span>

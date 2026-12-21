@@ -102,7 +102,7 @@ export function SearchPage() {
                     setHistory([])
                     localStorage.removeItem(HISTORY_KEY)
                   }}
-                  className="rounded-md px-1 text-[13px] text-primary hover:bg-primary/[0.08]"
+                  className="inline-flex min-h-[44px] items-center rounded-md px-2 text-[13px] text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   清空
                 </button>
@@ -113,7 +113,7 @@ export function SearchPage() {
                     key={h}
                     type="button"
                     onClick={() => commit(h)}
-                    className="min-h-[40px] rounded-full border border-outline px-4 text-[15px] text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]"
+                    className="min-h-[44px] rounded-full border border-outline px-4 text-[15px] text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
                     {h}
                   </button>
@@ -129,7 +129,7 @@ export function SearchPage() {
                 key={h}
                 type="button"
                 onClick={() => commit(h)}
-                className="min-h-[40px] rounded-full border border-outline px-4 text-[15px] text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]"
+                className="min-h-[44px] rounded-full border border-outline px-4 text-[15px] text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {h}
               </button>

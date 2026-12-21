@@ -31,10 +31,10 @@ export function FmSection() {
   return (
     <section>
       <div className="mb-3 px-4">
-        <h2 className="flex items-center gap-2 text-[20px] font-bold text-on-surface">历史FM</h2>
+        <h2 className="flex items-center gap-2 text-[22px] leading-7 font-semibold tracking-[-0.01em] text-on-surface">历史FM</h2>
         <p className="mt-1 text-[13px] text-on-surface-variant">往期特辑 · 循环播放 · 共 {items.length} 期</p>
       </div>
-      <ul className="space-y-2 px-4">
+      <ul className="space-y-2.5 px-4">
         {items.map((r, i) => (
           <FmRow key={r.id} radio={r} queue={items} first={i === 0} />
         ))}
@@ -52,7 +52,7 @@ function FmRow({ radio, queue, first }: { radio: RadioListItem; queue: RadioList
   const isCurrent = current?.radioId === radio.id
 
   return (
-    <li className={cn('flex items-center gap-3 rounded-xl p-2.5', isCurrent ? 'bg-secondary-container' : 'bg-surface-container-high')}>
+    <li className={cn('flex items-center gap-3 rounded-2xl p-2.5', isCurrent ? 'bg-secondary-container' : 'bg-surface-container-high')}>
       <button
         type="button"
         onClick={() => nav(`/radio/${radio.id}`)}
@@ -67,7 +67,7 @@ function FmRow({ radio, queue, first }: { radio: RadioListItem; queue: RadioList
       <button
         type="button"
         onClick={() => nav(`/radio/${radio.id}`)}
-        className="min-w-0 flex-1 text-left"
+        className="min-h-[48px] min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <div
           className={cn(

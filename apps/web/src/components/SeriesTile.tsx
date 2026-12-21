@@ -34,14 +34,14 @@ export function SeriesTile({ slug = 'recorder', className }: { slug?: string; cl
   const isCurrent = Boolean(latest && latest.id === currentId)
 
   return (
-    <article className={cn('group relative', className)}>
+    <article className={cn('group relative flex flex-col rounded-2xl bg-surface-container-low p-2', className)}>
       <button
         type="button"
         onClick={() => nav(`/series/${slug}`)}
         className="block w-full text-left"
         aria-label={`${series.name} 全系列`}
       >
-        <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface-container max-sm:rounded-lg">
+        <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface-container">
           {data?.cover && (
             <CoverImage
               src={coverUrl(data.cover, 480, 270)}
@@ -66,7 +66,7 @@ export function SeriesTile({ slug = 'recorder', className }: { slug?: string; cl
           )}
         </div>
 
-        <h3 className="mt-2 line-clamp-2 text-[16px] leading-snug font-medium text-on-surface">
+        <h3 className="mt-2 line-clamp-2 min-h-[2.8em] text-[16px] leading-[1.4] font-medium text-on-surface">
           {series.name}
           {data && <span className="ml-1.5 text-[14px] font-normal text-on-surface-variant">{data.total} 期合集</span>}
         </h3>
@@ -81,7 +81,7 @@ export function SeriesTile({ slug = 'recorder', className }: { slug?: string; cl
           <button
             type="button"
             onClick={() => nav(`/radio/${latest.id}`)}
-            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left"
+            className="flex min-h-[48px] min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span className="shrink-0 rounded bg-surface-container-highest px-1.5 py-0.5 text-[13px] leading-none text-on-surface-variant">
               最新
@@ -96,7 +96,7 @@ export function SeriesTile({ slug = 'recorder', className }: { slug?: string; cl
               if (isCurrent) void toggle()
               else void playTrack(toTrack(latest), data?.episodes.map((e) => toTrack(e.radio)) ?? [])
             }}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary hover:brightness-110 active:brightness-95"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary hover:brightness-110 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {isCurrent && playing ? (
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">

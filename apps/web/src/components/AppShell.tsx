@@ -25,9 +25,11 @@ export function AppShell({
   if (!wide) {
     return (
       <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface">
-        {/* 底部播放条 + 悬浮导航是常驻的，内容区留出高度，滚到底不会被压住 */}
-        {/* 底部是两层堆叠：播放控制栏（64）+ 导航底栏（64），内容留出高度免得被压住 */}
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[140px]">{children}</main>
+        {/* 底部是「迷你播放条 + 主导航」两层常驻堆叠；占位高度由 --bottom-stack-height 统一给出，
+            再叠加 safe-area，滚到底最后一张卡/按钮不会被压住 */}
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--bottom-stack-height)+env(safe-area-inset-bottom))]">
+          {children}
+        </main>
         {footer}
       </div>
     )
@@ -41,8 +43,9 @@ export function AppShell({
         <StageSlot title={title}>{stage}</StageSlot>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* 横屏：内容区限宽居中，超宽屏（>1600px）下网格列不会缩得过小 */}
-        <main className="mx-auto min-h-0 w-full max-w-[1440px] flex-1 overflow-y-auto overscroll-contain pb-[124px] 2xl:max-w-[1600px]">
+        {/* 横屏：内容区限宽居中，超宽屏（>1600px）下网格列不会缩得过小；
+            底部占位同样走 --bottom-stack-height（横屏只剩主导航） */}
+        <main className="mx-auto min-h-0 w-full max-w-[1440px] flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--bottom-stack-height)+env(safe-area-inset-bottom))] 2xl:max-w-[1600px]">
           {children}
         </main>
       </div>
@@ -87,7 +90,7 @@ export function PageHeader({
     <header
       ref={ref}
       className={cn(
-        'z-20 bg-surface-container-low',
+        'z-20 bg-surface-container-low pt-[env(safe-area-inset-top)]',
         sticky ? 'sticky top-0' : 'relative',
         'border-b border-outline-variant',
         className,
@@ -100,8 +103,8 @@ export function PageHeader({
 
 export function SectionTitle({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <div className="mb-3 flex items-center justify-between">
-      <h2 className="text-[19px] font-bold text-on-surface">{title}</h2>
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className="text-[22px] leading-7 font-semibold tracking-[-0.01em] text-on-surface">{title}</h2>
       {action}
     </div>
   )
@@ -109,7 +112,14 @@ export function SectionTitle({ title, action }: { title: string; action?: ReactN
 
 export function ChipRail({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('no-scrollbar flex gap-2 overflow-x-auto px-4 py-1', className)}>{children}</div>
+    <div
+      className={cn(
+        'no-scrollbar flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 py-1',
+        className,
+      )}
+    >
+      {children}
+    </div>
   )
 }
 
@@ -133,10 +143,10 @@ export function Chip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        'shrink-0 whitespace-nowrap rounded-full border px-4 text-[15px] transition-colors',
-        'min-h-[44px]', // chips 44，热区再被 .tap 伪元素撑到 48
+        'inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-4 text-[14px] font-medium transition-colors',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         active
-          ? 'border-transparent bg-secondary-container font-medium text-on-secondary-container'
+          ? 'border-transparent bg-secondary-container text-on-secondary-container'
           : 'border-outline text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]',
       )}
     >

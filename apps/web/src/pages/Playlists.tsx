@@ -8,14 +8,23 @@ import { RadioRow, toTrack } from '../components/RadioRow'
 import { usePlayer } from '../store/player'
 import { useQueueStore } from '../store/queue'
 import { AlbumTile } from './Audiobooks'
+import { PageHeader, SectionTitle } from '../components/AppShell'
+import { Button, IconButton } from '../components/Button'
+import { Icon } from '../components/Icon'
 
+function ListHint({ text }: { text: string }) {
+  return (
+    <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center text-[15px] text-on-surface-variant">
+      {text}
+    </div>
+  )
+}
 
 /**
  * 播单（gcores.com/albums 的「播单」）：和有声书同一套 albums 接口，
- * 只是 filter[display-type]=album。内容形态是「一组节目的合集」，
- * 所以用横向大卡 + 节目数/时长，而不是章节列表。
+ * 只是 filter[display-type]=album。
  */
-/** 播单列表：只列 display-type ≠ audiobook 的合集（接口按 24 条分页，混装时要过滤后再凑够一页） */
+/** 播单列表：只列 display-type ≠ audiobook 的合集（接口按 36 条分页，混装时要过滤后再凑够一页） */
 export function PlaylistsPage() {
   const nav = useNavigate()
   const q = useInfiniteQuery({
@@ -32,36 +41,45 @@ export function PlaylistsPage() {
 
   return (
     <div className="pb-6">
-      <header className="sticky top-0 z-20 border-b border-outline-variant bg-surface-container-low px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3">
-        <h1 className="text-[28px] leading-none font-bold text-on-surface">播单</h1>
-        <p className="mt-1.5 text-[14px] text-on-surface-variant">DJ 和玩家整理的节目合集{total ? ` · 共 ${total} 张` : ''}</p>
-      </header>
+      <PageHeader>
+        <div className="px-4 pt-3 pb-3">
+          <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.01em] text-on-surface">播单</h1>
+          <p className="mt-1 text-[14px] text-on-surface-variant">
+            DJ 和玩家整理的节目合集{total ? ` · 共 ${total} 张` : ''}
+          </p>
+        </div>
+      </PageHeader>
 
-      <div className="grid grid-cols-3 gap-x-4 gap-y-7 px-4 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+      <div className="grid grid-cols-3 gap-x-3 gap-y-5 px-4 pt-4 sm:grid-cols-4 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-5 xl:grid-cols-6">
         {items.map((a) => (
           <AlbumTile key={a.id} album={a} onOpen={() => nav(`/playlist/${a.id}`)} />
         ))}
       </div>
 
       {q.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void q.fetchNextPage()}
-          className="mx-auto mt-8 block h-12 rounded-full border border-outline px-8 text-[15px] text-on-surface hover:bg-on-surface/[0.08]"
-        >
+        <Button variant="outlined" onClick={() => void q.fetchNextPage()} className="mx-auto mt-8 flex">
           {q.isFetchingNextPage ? '加载中…' : '加载更多'}
-        </button>
+        </Button>
       )}
-      {q.isLoading && <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">加载中…</div>}
+      {q.isLoading && <ListHint text="加载中…" />}
+      {q.isError && (
+        <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center">
+          <div className="text-[15px] text-on-surface-variant">加载失败，请稍后重试</div>
+          <Button variant="outlined" className="mt-4" onClick={() => void q.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
+      {!q.isLoading && !q.isError && !items.length && <ListHint text="还没有播单" />}
     </div>
   )
 }
 
 /**
  * 播单详情（多媒体头 + 节目列表）：
- * - 封面按 1:1 方图完整显示，不做裁切
- * - 头部不吸顶，滚下去只留一条「返回」悬浮条，给列表更多行
- * - 期数来自 /published-radios 的 meta.record-count（专辑本身的 chapters-count 对合集是 0）
+ * - 吸顶头部：返回 + 封面/标题摘要；
+ * - 主操作单一高对比「全部播放」，次级「全部加入队列」；
+ * - 期数来自 /published-radios 的 meta.record-count（专辑本身的 chapters-count 对合集是 0）。
  */
 export function PlaylistDetailPage() {
   const { id = '' } = useParams<{ id: string }>()
@@ -84,34 +102,33 @@ export function PlaylistDetailPage() {
   // 总时长：已加载到的节目累加（100 期以内是准确的）
   const totalSec = list.reduce((n, r) => n + (r.duration || 0), 0)
   const badge = album?.isRequirePrivilege ? 'GPASS 专享' : album?.isFree ? '免费' : album?.credit ? `${album.credit} 积分` : ''
+  const title = album?.title ?? (info.isLoading ? '加载中…' : '播单不存在')
 
   return (
     <div className="pb-8">
-      {/* 通知条：内容区顶部要给 NowPlaying 的通知让出一条，否则会压住标题 */}
-      <div className="pointer-events-none h-11" aria-hidden="true" />
-
-      {/* 悬浮返回条：不占版面高度，滚到哪都在 */}
-      <div className="sticky top-0 z-20 flex items-center px-3 pt-[max(8px,env(safe-area-inset-top))]">
-        <button
-          type="button"
-          onClick={() => nav(-1)}
-          aria-label="返回"
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary-container text-on-secondary-container hover:brightness-110 active:brightness-95"
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
-      </div>
+      <PageHeader>
+        <div className="flex items-center gap-2 px-2 py-2">
+          <IconButton label="返回" onClick={() => nav(-1)}>
+            <Icon name="arrow_back" size={24} />
+          </IconButton>
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-surface-container-high">
+            {album?.cover && <CoverImage src={coverUrl(album.cover, 120)} className="h-full w-full object-cover" />}
+          </div>
+          <h1 className="min-w-0 flex-1 truncate text-[16px] font-semibold text-on-surface">{title}</h1>
+        </div>
+      </PageHeader>
 
       {/* 多媒体头 */}
-      <section className="px-4">
+      <section className="px-4 pt-4">
         <div className="flex items-start gap-4">
-          <div className="w-[40%] max-w-[180px] shrink-0 overflow-hidden rounded-xl bg-surface-container-high" style={{ aspectRatio: '1 / 1' }}>
+          <div
+            className="w-[40%] max-w-[180px] shrink-0 overflow-hidden rounded-xl bg-surface-container-high"
+            style={{ aspectRatio: '1 / 1' }}
+          >
             {album?.cover && <CoverImage src={coverUrl(album.cover, 420, 420)} className="h-full w-full object-cover" />}
           </div>
           <div className="min-w-0 flex-1 pt-1">
-            <h1 className="line-clamp-3 text-[19px] leading-snug font-bold text-on-surface">
+            <h1 className="line-clamp-3 text-[20px] leading-snug font-semibold text-on-surface">
               {album ? (
                 album.title
               ) : info.isLoading ? (
@@ -122,7 +139,14 @@ export function PlaylistDetailPage() {
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[13px]">
               {badge && (
-                <span className={cn('rounded px-1.5 py-0.5', album?.isRequirePrivilege ? 'bg-timeline-container text-on-timeline-container' : 'bg-surface-container-high text-on-surface-variant')}>
+                <span
+                  className={cn(
+                    'rounded-md px-1.5 py-0.5',
+                    album?.isRequirePrivilege
+                      ? 'bg-timeline-container text-on-timeline-container'
+                      : 'bg-surface-container-high text-on-surface-variant',
+                  )}
+                >
                   {badge}
                 </span>
               )}
@@ -132,7 +156,7 @@ export function PlaylistDetailPage() {
           </div>
         </div>
 
-        {/* 简介给全文：不再截两行、也不折叠成「节目简介」按钮，段落和换行照原样保留 */}
+        {/* 简介给全文：段落和换行照原样保留 */}
         {album?.description && (
           <p className="mt-4 text-[15px] leading-[1.75] whitespace-pre-line break-words text-on-surface-variant">
             {album.description}
@@ -140,55 +164,64 @@ export function PlaylistDetailPage() {
         )}
 
         <div className="mt-4 flex gap-2">
-          <button
-            type="button"
+          <Button
+            size="lg"
+            className="flex-1"
             disabled={!list.length}
             onClick={() => {
               if (!list.length) return
               void playTrack(toTrack(list[0]), list.map((r) => toTrack(r)))
               setStarted(true)
             }}
-            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-primary text-[17px] font-medium text-on-primary hover:brightness-110 active:brightness-95 disabled:opacity-40"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M7 4l14 8-14 8z" />
-            </svg>
+            <Icon name="play_arrow" size={22} />
             {started ? '从头播放' : '全部播放'}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="lg"
+            variant="tonal"
             disabled={!list.length}
             onClick={() => list.forEach((r) => addAll(toTrack(r)))}
-            className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-container-high text-on-surface active:bg-on-surface/[0.1] disabled:opacity-40"
             aria-label="全部加入播放队列"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
+            <Icon name="playlist_play" size={22} />
+            全部加入队列
+          </Button>
         </div>
       </section>
 
-      <div className="mt-5 flex items-center justify-between px-4">
-        <h2 className="text-[17px] font-bold text-on-surface">节目</h2>
-        <span className="text-[14px] text-on-surface-variant">{total} 期</span>
-      </div>
-
-      <div className="mt-1 px-2">
-        {list.map((r, i) => (
-          <div key={r.id} className="relative">
-            <span className="absolute top-3 left-1 z-10 w-5 text-center font-mono text-[13px] text-outline">{i + 1}</span>
-            <div className="pl-5">
-              <RadioRow radio={r} queue={list} />
-            </div>
+      {list.length > 0 && (
+        <>
+          <div className="mt-6 px-4">
+            <SectionTitle
+              title="节目"
+              action={<span className="text-[14px] text-on-surface-variant">{total} 期</span>}
+            />
           </div>
-        ))}
-      </div>
 
-      {items.isLoading && <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">加载中…</div>}
-      {!items.isLoading && !list.length && (
-        <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">这个播单还没有节目</div>
+          <div className="px-2">
+            {list.map((r, i) => (
+              <div key={r.id} className="flex items-center rounded-xl">
+                <span className="w-7 shrink-0 text-center font-mono text-[13px] text-outline">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <RadioRow radio={r} queue={list} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
+
+      {items.isLoading && <ListHint text="加载中…" />}
+      {items.isError && (
+        <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center">
+          <div className="text-[15px] text-on-surface-variant">节目加载失败，请稍后重试</div>
+          <Button variant="outlined" className="mt-4" onClick={() => void items.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
+      {!items.isLoading && !items.isError && !list.length && <ListHint text="这个播单还没有节目" />}
     </div>
   )
 }

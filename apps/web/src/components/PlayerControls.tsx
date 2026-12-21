@@ -143,7 +143,6 @@ function StageSeekBar({
         e.currentTarget.setPointerCapture(e.pointerId)
         const v = progressAt(e)
         setDrag(total > 0 ? (v / total) * 100 : 0)
-        onSeek(v)
       }}
       onPointerMove={(e) => {
         if (drag === null || total <= 0) return

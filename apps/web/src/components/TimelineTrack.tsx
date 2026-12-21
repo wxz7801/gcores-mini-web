@@ -50,7 +50,7 @@ export function TimelinePill({
       type="button"
       onClick={onClick}
       className={cn(
-        'flex max-w-full items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-left',
+        'flex min-h-[44px] max-w-full items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         active
           ? 'bg-primary-container text-on-primary-container'
           : 'bg-surface-container-high text-on-surface hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]',

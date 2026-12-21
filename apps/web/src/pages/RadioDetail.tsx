@@ -14,9 +14,11 @@ import {
 } from '../api/gcores'
 import { CoverImage } from '../components/CoverImage'
 import { PageHeader } from '../components/AppShell'
-import { RadioRow } from '../components/RadioRow'
+import { Button, IconButton } from '../components/Button'
+import { Icon } from '../components/Icon'
 import { coverUrl, formatTime, relativeDate, cn } from '../lib/format'
 import { useTimelines } from '../hooks/useTimelines'
+import { useWideLandscape } from '../hooks/useLayout'
 import { usePlayer } from '../store/player'
 import { toTrack } from '../components/RadioRow'
 
@@ -28,6 +30,7 @@ const COMMENT_PAGE_SIZE = 30
 export function RadioDetailPage() {
   const { id = '' } = useParams<{ id: string }>()
   const nav = useNavigate()
+  const wide = useWideLandscape()
   const [tabState, setTab] = useState<Tab>('intro')
   const tab = tabState
 
@@ -98,96 +101,110 @@ export function RadioDetailPage() {
     // 整页定高、不滚：头部 / 节目信息 / 页签固定，只有页签下面那块内容自己滚。
     // page-fill 让外层 main 关掉自身滚动（见 index.css），否则会出现「外层 + 时间轴」两层滚动。
     <div className="page-fill flex h-full min-h-0 flex-col">
-      <PageHeader sticky={false} className="flex shrink-0 items-center gap-2 px-2 pt-[max(8px,env(safe-area-inset-top))] pb-2">
-        <button type="button" onClick={() => nav(-1)} aria-label="返回" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-on-surface hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
-        <div className="min-w-0 flex-1 text-center text-[15px] text-on-surface-variant">节目详情</div>
-        <button
-          type="button"
-          onClick={() => {
-            if (!loggedIn) {
-              nav('/login')
-              return
-            }
-            toggleBookmark.mutate()
-          }}
-          disabled={toggleBookmark.isPending}
-          aria-label={myBookmark ? '取消收藏' : '收藏'}
-          aria-pressed={Boolean(myBookmark)}
-          className={cn(
-            'flex h-12 w-12 shrink-0 items-center justify-center rounded-full',
-            myBookmark ? 'text-primary' : 'text-on-surface hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]',
-          )}
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill={myBookmark ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8">
-            <path d="M6 4h12a1 1 0 011 1v15l-7-4.5L5 20V5a1 1 0 011-1z" />
-          </svg>
-        </button>
+      <PageHeader sticky={false} className="shrink-0">
+        <div className="flex items-center gap-2 px-2 py-2">
+          <IconButton label="返回" onClick={() => nav(-1)}>
+            <Icon name="arrow_back" size={24} />
+          </IconButton>
+          <div className="min-w-0 flex-1 text-center text-[15px] font-medium text-on-surface-variant">
+            <span className="block truncate">节目详情</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!loggedIn) {
+                nav('/login')
+                return
+              }
+              toggleBookmark.mutate()
+            }}
+            disabled={toggleBookmark.isPending}
+            aria-label={myBookmark ? '取消收藏' : '收藏'}
+            aria-pressed={Boolean(myBookmark)}
+            className={cn(
+              'flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+              myBookmark
+                ? 'text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1]'
+                : 'text-on-surface hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]',
+            )}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill={myBookmark ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M6 4h12a1 1 0 011 1v15l-7-4.5L5 20V5a1 1 0 011-1z" />
+            </svg>
+          </button>
+        </div>
       </PageHeader>
 
       {q.isLoading && <SkeletonDetail />}
-      {q.error && <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">加载失败，下拉重试</div>}
+      {q.error && (
+        <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center">
+          <div className="text-[15px] text-on-surface-variant">加载失败，请稍后重试</div>
+          <Button variant="outlined" className="mt-4" onClick={() => void q.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
 
       {detail && (
         <>
-          {/* 头图区：大封面 + 标题 */}
-          <div className="shrink-0 px-4 pt-2">
-            <div className="flex gap-3">
-              <CoverImage
-                src={coverUrl(detail.cover, 400)}
-                eager
-                className="h-[104px] w-[104px] shrink-0 rounded-2xl object-cover"
-              />
-              <div className="min-w-0 flex-1">
-                <h1 className="line-clamp-3 text-[20px] leading-snug font-bold text-on-surface">{detail.title}</h1>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-on-surface-variant">
-                  <span>{detail.djs.map((d) => d.nickname).join(' · ') || '机核'}</span>
-                  <span>·</span>
-                  <span>{relativeDate(detail.publishedAt)}</span>
-                  <span>·</span>
-                  <span>{formatTime(detail.duration)}</span>
-                </div>
-                {detail.categories[0] && (
-                  <span className="mt-1.5 inline-block rounded-md border border-outline-variant px-1.5 py-0.5 text-[12px] text-on-surface-variant">
-                    {detail.categories[0].name}
-                  </span>
+          {/* 头图区：横屏时左侧舞台已承担大封面，右侧只放信息与主操作；竖屏保留一张封面 */}
+          <div className={cn('shrink-0', wide ? 'px-8 pt-8 pb-2' : 'px-4 pt-3')}>
+            <div className={cn('mx-auto w-full', wide ? 'max-w-[1080px]' : 'max-w-[760px]')}>
+              <div className="flex gap-3">
+                {!wide && (
+                  <CoverImage
+                    src={coverUrl(detail.cover, 400)}
+                    eager
+                    className="h-[112px] w-[112px] shrink-0 rounded-2xl object-cover"
+                  />
                 )}
+                <div className="min-w-0 flex-1">
+                  <h1
+                    className={cn(
+                      'line-clamp-3 font-semibold text-on-surface',
+                      wide ? 'text-[26px] leading-tight' : 'text-[20px] leading-snug',
+                    )}
+                  >
+                    {detail.title}
+                  </h1>
+                  <div
+                    className={cn(
+                      'flex flex-wrap items-center gap-x-2 gap-y-1 text-on-surface-variant',
+                      wide ? 'mt-2 text-[14px]' : 'mt-1.5 text-[13px]',
+                    )}
+                  >
+                    <span>{detail.djs.map((d) => d.nickname).join(' · ') || '机核'}</span>
+                    <span>·</span>
+                    <span>{relativeDate(detail.publishedAt)}</span>
+                    <span>·</span>
+                    <span>{formatTime(detail.duration)}</span>
+                  </div>
+                  <div className={cn('flex flex-wrap items-center gap-1.5', wide ? 'mt-3' : 'mt-2')}>
+                    {detail.isRequirePrivilege && (
+                      <span className="rounded-md bg-timeline-container px-1.5 py-0.5 text-[12px] leading-none font-bold text-on-timeline-container">
+                        GPASS
+                      </span>
+                    )}
+                    {detail.categories[0] && (
+                      <span className="rounded-md border border-outline-variant px-1.5 py-0.5 text-[12px] leading-none text-on-surface-variant">
+                        {detail.categories[0].name}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
 
-            {/* 大播放钮：拇指最易触达 */}
-            <button
-              type="button"
-              onClick={onPlay}
-              className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-primary text-[19px] font-semibold text-on-primary hover:brightness-110 active:scale-[0.99] active:brightness-95"
-            >
-              {isCurrent && playing ? (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                    <rect x="6" y="5" width="4" height="14" rx="1" />
-                    <rect x="14" y="5" width="4" height="14" rx="1" />
-                  </svg>
-                  暂停
-                </>
-              ) : (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M7 4l14 8-14 8z" />
-                  </svg>
-                  {isCurrent ? '继续播放' : '立即收听'}
-                  {detail.isRequirePrivilege && (
-                    <span className="ml-1 rounded-md bg-[var(--m3-scrim)] px-1.5 py-0.5 text-[12px] text-white">GPASS</span>
-                  )}
-                </>
-              )}
-            </button>
+              {/* 大播放钮：首屏主任务，拇指最易触达 */}
+              <Button size="lg" className={cn('w-full text-[17px]', wide ? 'mt-6' : 'mt-4')} onClick={onPlay}>
+                <Icon name={isCurrent && playing ? 'pause' : 'play_arrow'} size={24} />
+                {isCurrent && playing ? '暂停' : isCurrent ? '继续播放' : '立即收听'}
+              </Button>
+            </div>
           </div>
 
-          {/* Tab：时间轴 / 简介 / 评论 */}
-          <div className="mt-3 flex shrink-0 gap-1 border-b border-outline-variant bg-surface-container-low px-3 pt-1">
+          {/* Tab：时间轴 / 简介 / 评论（统一 48px 页签栏） */}
+          <div className="mt-3 flex shrink-0 border-b border-outline-variant bg-surface-container-low px-2">
             {(
               [
                 ...(!isFm && timelines.length ? [{ id: 'timeline' as Tab, label: '时间轴' }] : []),
@@ -198,11 +215,13 @@ export function RadioDetailPage() {
               <button
                 key={t.id}
                 type="button"
+                aria-pressed={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  'relative flex min-h-[48px] flex-1 items-center justify-center rounded-t-xl text-[17px] transition-colors',
+                  'relative flex min-h-[48px] flex-1 items-center justify-center rounded-t-xl text-[15px] font-medium transition-colors',
+                  'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary',
                   tab === t.id
-                    ? 'font-semibold text-primary'
+                    ? 'text-primary'
                     : 'text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]',
                 )}
               >
@@ -216,14 +235,18 @@ export function RadioDetailPage() {
             <TimelineList timelines={timelines} onJump={(sec) => (isCurrent ? seek(sec) : onPlay())} />
           )}
           {tab === 'intro' && (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-28">
-              <Intro detail={detail} />
-              <MoreLikeThis radioId={detail.id} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8 lg:landscape:pb-24">
+              <div className={cn('mx-auto w-full', wide ? 'max-w-[1080px]' : 'max-w-[760px]')}>
+                <Intro detail={detail} />
+                <MoreLikeThis radioId={detail.id} />
+              </div>
             </div>
           )}
           {tab === 'comments' && (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-28">
-              <Comments radioId={detail.id} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8 lg:landscape:pb-24">
+              <div className={cn('mx-auto w-full', wide ? 'max-w-[1080px]' : 'max-w-[760px]')}>
+                <Comments radioId={detail.id} />
+              </div>
             </div>
           )}
         </>
@@ -446,11 +469,9 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
 
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 pt-2">
-      {/* 三列网格：左右两列等宽（1fr），中列自适应——中列因此天然落在整行正中。
-          不用 absolute 居中：全局 index.css 给所有 button 强制了 position: relative
-          （为了撑热区），Tailwind 的 .absolute 会被它压掉，定位根本不生效。 */}
-      <div className="mb-2 grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-2 px-1">
-        <span className="shrink-0 justify-self-start text-[14px] text-on-surface-variant">点章节跳转</span>
+      {/* 三列网格：左右两列等宽（1fr），中列自适应——中列因此天然落在整行正中。 */}
+      <div className="mb-2 grid min-h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-1">
+        <span className="shrink-0 justify-self-start text-[13px] font-medium text-on-surface-variant">时间轴</span>
 
         {/* 中间：返回当前播放（只在离开跟随、或列表不在当前章节时出现）。
             没出现时这格是空的，网格宽度仍由两侧决定，不会让左右文字跳动 */}
@@ -459,7 +480,7 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
             <button
               type="button"
               onClick={backToCurrent}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-secondary-container px-3.5 text-[15px] font-medium text-on-secondary-container hover:brightness-110 active:brightness-95"
+              className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-secondary-container px-4 text-[14px] font-medium text-on-secondary-container hover:brightness-110 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               返回当前播放
             </button>
@@ -470,7 +491,8 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
           type="button"
           onClick={() => setFollow((v) => !v)}
           className={cn(
-            'flex shrink-0 items-center gap-1 justify-self-end rounded-full px-2.5 py-1.5 text-[13px]',
+            'flex h-11 shrink-0 items-center gap-1.5 justify-self-end rounded-full px-3 text-[13px] font-medium transition-colors',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
             follow
               ? 'border border-transparent bg-secondary-container text-on-secondary-container'
               : 'border border-outline text-on-surface-variant hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]',
@@ -486,7 +508,7 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
         onScroll={() => {
           if (!programmatic.current) checkAway()
         }}
-        className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto overscroll-contain pb-28"
+        className="no-scrollbar relative min-h-0 flex-1 snap-y snap-proximity overflow-y-auto overscroll-contain pb-8 lg:landscape:pb-24"
       >
         {timelines.map((t) => {
           const active = t.id === activeId
@@ -497,15 +519,27 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
               data-tl={t.id}
               onClick={() => onJump(t.at)}
               className={cn(
-                // 占满整行减两侧留白，内边距压到 10px，给文字让位
-                'relative mb-3 flex w-full gap-3 rounded-2xl p-2.5 text-left transition-colors',
+                'relative mb-4 flex w-full snap-center flex-col gap-3 rounded-2xl p-3 text-left transition-colors sm:flex-row',
+                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
                 active
-                  ? 'bg-primary-container'
-                  : 'hover:bg-on-surface/[0.06] active:bg-on-surface/[0.1]',
+                  ? 'bg-surface-container-high shadow-[var(--m3-elevation-1)]'
+                  : 'bg-surface-container-low hover:bg-on-surface/[0.06] active:bg-on-surface/[0.1]',
               )}
             >
-              {/* 左：方形缩略图（按原图比例，contain，不裁切） */}
-              <div className="relative h-[112px] w-[112px] shrink-0 overflow-hidden rounded-lg bg-surface-container-highest sm:h-[148px] sm:w-[148px]">
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-primary"
+                />
+              )}
+              {/* 图：窄屏占满卡片宽度；sm 起当前播放章节放大为最大视觉焦点，非当前章节保持横向媒体图（按原图比例，contain，不裁切） */}
+              <div
+                className={cn(
+                  'relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-xl bg-surface-container-highest',
+                  active ? 'sm:w-[min(440px,52%)] xl:w-[440px]' : 'sm:w-[280px] xl:w-[320px]',
+                  active && 'ring-2 ring-primary ring-offset-2 ring-offset-surface-container-high',
+                )}
+              >
                 {t.asset ? (
                   <img
                     src={coverUrl(t.asset, 480)}
@@ -529,34 +563,24 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
                   <span
                     className={cn(
                       'min-w-0 flex-1 text-[18px] leading-snug font-bold whitespace-pre-line',
-                      active ? 'text-on-primary-container' : 'text-on-surface',
+                      active ? 'text-primary' : 'text-on-surface',
                     )}
                   >
                     {t.title}
                   </span>
-                  <span
-                    className={cn(
-                      'shrink-0 font-mono text-[14px] tabular-nums',
-                      active ? 'text-on-primary-container/80' : 'text-on-surface-variant',
-                    )}
-                  >
+                  <span className="shrink-0 font-mono text-[14px] tabular-nums text-on-surface-variant">
                     {formatTime(t.at)}
                   </span>
                 </div>
                 {t.content && (
-                  <p
-                    className={cn(
-                      'mt-1 text-[15px] leading-[1.6] whitespace-pre-line',
-                      active ? 'text-on-primary-container/80' : 'text-on-surface-variant',
-                    )}
-                  >
+                  <p className="mt-1 text-[15px] leading-[1.6] whitespace-pre-line text-on-surface-variant">
                     {t.content}
                   </p>
                 )}
               </div>
 
               <svg
-                className={cn('mt-1 h-4 w-4 shrink-0 self-center', active ? 'text-on-primary-container/60' : 'text-outline')}
+                className={cn('h-4 w-4 shrink-0 self-end sm:self-center', active ? 'text-primary' : 'text-outline')}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -586,9 +610,9 @@ function MoreLikeThis({ radioId }: { radioId: string }) {
   const items = q.data ?? []
   if (!items.length) return null
   return (
-    <div className="mt-8 border-t border-outline-variant px-4 pt-4">
+    <div className="mt-8 border-t border-outline-variant px-4 pt-5">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-[17px] font-bold text-on-surface">更多节目</h2>
+        <h2 className="text-[18px] leading-6 font-semibold text-on-surface">更多节目</h2>
       </div>
       <div className="grid grid-cols-1 gap-1">
         {items.map((r) => (
@@ -596,11 +620,11 @@ function MoreLikeThis({ radioId }: { radioId: string }) {
             key={r.id}
             type="button"
             onClick={() => nav(`/radio/${r.id}`)}
-            className="flex items-center gap-3 rounded-xl py-2 pr-2 text-left hover:bg-on-surface/[0.06] active:bg-on-surface/[0.1]"
+            className="flex min-h-[88px] w-full items-center gap-4 rounded-2xl px-3 py-3 text-left hover:bg-on-surface/[0.06] active:bg-on-surface/[0.1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <CoverImage src={coverUrl(r.cover || r.thumb, 112)} className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+            <CoverImage src={coverUrl(r.cover || r.thumb, 240)} className="h-16 w-24 shrink-0 rounded-xl object-cover" />
             <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 text-[15px] leading-snug text-on-surface">{r.title}</span>
+              <span className="line-clamp-2 text-[16px] leading-snug text-on-surface">{r.title}</span>
               <span className="mt-1 block truncate text-[13px] text-on-surface-variant">
                 {r.djs?.map((d) => d.nickname).join(' · ')}
                 {r.categories[0] ? ` · ${r.categories[0].name}` : ''}
@@ -616,22 +640,22 @@ function MoreLikeThis({ radioId }: { radioId: string }) {
 
 function Intro({ detail }: { detail: RadioDetail }) {
   return (
-    <div className="px-4 pt-3">
-      <p className="text-[16px] leading-[1.75] whitespace-pre-wrap text-on-surface">{detail.desc}</p>
-      <div className="mt-6 flex flex-wrap gap-2">
+    <div className="px-4 pt-4">
+      <p className="text-[15px] leading-[1.6] whitespace-pre-wrap break-words text-on-surface">{detail.desc}</p>
+      <div className="mt-5 flex flex-wrap gap-2">
         {detail.djs.map((d) => (
           <span
             key={d.id}
-            className="flex items-center gap-2 rounded-full bg-surface-container-high py-1 pr-3 pl-1 text-[14px] text-on-surface"
+            className="flex items-center gap-2 rounded-full bg-surface-container-low py-1 pr-3 pl-1 text-[13px] text-on-surface-variant"
           >
             {d.avatar && (
-              <CoverImage src={coverUrl(d.avatar, 80)} className="h-6 w-6 rounded-full object-cover" />
+              <CoverImage src={coverUrl(d.avatar, 80)} className="h-5 w-5 rounded-full object-cover" />
             )}
             {d.nickname}
           </span>
         ))}
       </div>
-      <div className="mt-6 flex gap-6 text-[14px] text-on-surface-variant">
+      <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-on-surface-variant">
         <span>播放 {detail.plays.toLocaleString('zh-CN')}</span>
         <span>喜欢 {detail.likes}</span>
         <span>评论 {detail.comments}</span>
@@ -668,16 +692,16 @@ function Comments({ radioId }: { radioId: string }) {
       return next
     })
 
-  if (q.isLoading) return <div className="px-4 py-8 text-center text-[15px] text-on-surface-variant">加载评论…</div>
-  if (q.isError) return <div className="px-4 py-8 text-center text-[15px] text-on-surface-variant">评论加载失败，稍后再试</div>
-  if (!items.length) return <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">还没有评论</div>
+  if (q.isLoading) return <div className="px-4 py-12 text-center text-[15px] text-on-surface-variant">加载评论…</div>
+  if (q.isError) return <div className="px-4 py-12 text-center text-[15px] text-on-surface-variant">评论加载失败，稍后再试</div>
+  if (!items.length) return <div className="px-4 py-12 text-center text-[15px] text-on-surface-variant">还没有评论</div>
 
   const hasMore = Boolean(q.hasNextPage)
 
   return (
-    <div className="px-4 pt-1">
+    <div className="px-4 pt-4">
       {/* 顶部只说明「已经加载了多少」；total 把回复也算进去了，对不上列表条数，所以叫「约」 */}
-      <div className="pb-1 text-[13px] text-on-surface-variant">
+      <div className="pb-2 text-[13px] text-on-surface-variant">
         已加载 {items.length} 条{total > 0 ? ` · 共约 ${total} 条` : ''}
       </div>
 
@@ -706,7 +730,7 @@ function Comments({ radioId }: { radioId: string }) {
                   <span className="shrink-0 text-on-surface-variant">{relativeDate(c.createdAt)}</span>
                 </div>
 
-                <p className="mt-1 text-[15px] leading-relaxed break-words text-on-surface">{c.content}</p>
+                <p className="mt-1 text-[15px] leading-[1.6] break-words text-on-surface">{c.content}</p>
 
                 <div className="mt-1.5 flex items-center gap-4 text-[13px] text-on-surface-variant">
                   {/* 纯数字的信息（👍 4）没有文字锚点，用 outline 色在深色下几乎看不见，
@@ -747,7 +771,7 @@ function Comments({ radioId }: { radioId: string }) {
                       <button
                         type="button"
                         onClick={() => toggle(c.id)}
-                        className="rounded-md px-1 text-[13px] text-primary hover:bg-primary/[0.08]"
+                        className="inline-flex min-h-[44px] items-center rounded-md px-2 text-[13px] font-medium text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         {hidden > 0 ? `展开其余 ${hidden} 条回复` : '收起'}
                       </button>
@@ -762,14 +786,9 @@ function Comments({ radioId }: { radioId: string }) {
 
       <div className="py-5 text-center">
         {hasMore ? (
-          <button
-            type="button"
-            onClick={() => q.fetchNextPage()}
-            disabled={q.isFetchingNextPage}
-            className="min-h-[44px] rounded-full border border-outline px-5 text-[14px] text-on-surface hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1] disabled:opacity-60"
-          >
+          <Button variant="outlined" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
             {q.isFetchingNextPage ? '加载中…' : '加载更多评论'}
-          </button>
+          </Button>
         ) : (
           <span className="text-[13px] text-outline">已经到底了</span>
         )}
@@ -777,4 +796,3 @@ function Comments({ radioId }: { radioId: string }) {
     </div>
   )
 }
-export { RadioRow }

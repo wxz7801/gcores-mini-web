@@ -33,11 +33,11 @@ export function QueueMenu({ track, onClose }: { track: Track; onClose: () => voi
 
   return (
     <>
-      <div className="absolute inset-0 z-20" onClick={onClose} aria-hidden="true" />
+      <div className="fixed inset-0 z-20" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-label="节目操作"
-        className="absolute bottom-2 right-2 z-30 w-[248px] overflow-hidden rounded-xl bg-surface-container-high shadow-[var(--m3-elevation-2)]"
+        className="fixed right-3 bottom-[calc(var(--bottom-stack-height)+env(safe-area-inset-bottom)+8px)] left-3 z-30 max-h-[60vh] overflow-y-auto rounded-2xl bg-surface-container-high shadow-[var(--m3-elevation-2)] sm:absolute sm:inset-auto sm:right-2 sm:bottom-2 sm:w-[248px] sm:max-h-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-outline-variant px-3 py-2.5">

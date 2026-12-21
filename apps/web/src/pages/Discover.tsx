@@ -8,13 +8,14 @@ import { formatTime, coverUrl } from '../lib/format'
 import { CoverImage } from '../components/CoverImage'
 import { RadioCard, RadioGrid } from '../components/RadioCard'
 import { getAuth } from '../api/auth'
-import { cn } from '../lib/format'
 import { FmSection } from '../components/FmSection'
 import { FmLiveButton } from '../components/FmLiveButton'
 import { SeriesTile } from '../components/SeriesTile'
 import { RECORDER_SEASON_IDS } from '../api/series'
-import { PageHeader } from '../components/AppShell'
+import { Chip, ChipRail, PageHeader, SectionTitle } from '../components/AppShell'
 import { SHOW_FM_LIST } from '../lib/config'
+import { Icon } from '../components/Icon'
+import { Button, IconButton } from '../components/Button'
 
 type Tab = 'latest' | 'gcores' | 'imported' | 'gpass' | 'fm'
 
@@ -135,61 +136,39 @@ export function DiscoverPage() {
   return (
     <div className="pb-6">
       <PageHeader>
-        <div className="flex items-center gap-2 px-4">
-          <h1 className="shrink-0 text-[28px] leading-none font-bold text-on-surface">播客</h1>
+        <div className="flex items-center gap-2 px-4 pt-3 pb-1">
+          <h1 className="shrink-0 text-[24px] leading-8 font-semibold tracking-[-0.01em] text-on-surface">播客</h1>
           <FmLiveButton />
           <div className="flex-1" />
-          <button
-            type="button"
-            onClick={() => nav('/search')}
-            aria-label="搜索节目"
-            className="tap flex h-11 w-11 items-center justify-center rounded-full text-on-surface hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="7" />
-              <path d="M16.5 16.5 21 21" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            onClick={() => nav('/queue')}
-            aria-label="播放队列"
-            className="tap relative flex h-11 w-11 items-center justify-center rounded-full text-on-surface hover:bg-on-surface/[0.08] active:bg-on-surface/[0.1]"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M4 7h16M4 12h16M4 17h10" />
-            </svg>
-          </button>
+          <IconButton label="搜索节目" onClick={() => nav('/search')}>
+            <Icon name="search" size={22} />
+          </IconButton>
+          <IconButton label="播放队列" onClick={() => nav('/queue')}>
+            <Icon name="queue_music" size={22} />
+          </IconButton>
         </div>
 
-        <div className="no-scrollbar mt-1 flex gap-6 overflow-x-auto px-[max(16px,env(safe-area-inset-left))]">
+        <ChipRail className="pb-2">
           {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              aria-pressed={tab === t.id}
-              className={cn(
-                'relative flex min-h-[48px] items-center pb-1 text-[16px] transition-colors',
-                tab === t.id ? 'font-bold text-primary' : 'text-on-surface-variant hover:text-on-surface',
-              )}
-            >
+            <Chip key={t.id} active={tab === t.id} onClick={() => setTab(t.id)}>
               {t.label}
-              {tab === t.id && <span className="absolute inset-x-0 -bottom-px h-[3px] rounded-t-full bg-primary" />}
-            </button>
+            </Chip>
           ))}
-        </div>
+        </ChipRail>
       </PageHeader>
+
+      {/* 接着听是首页第一优先级：有历史记录时排在内容流最前面 */}
+      <ResumeRail />
 
 
       {!getAuth() && (
-        <div className="mx-4 mt-3 flex items-center gap-3 rounded-xl bg-surface-container-high px-3 py-2.5">
+        <div className="mx-4 mt-3 flex items-center gap-3 rounded-2xl bg-surface-container-high px-3 py-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-timeline-container text-on-timeline-container">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z" />
             </svg>
           </span>
-          <button type="button" onClick={() => nav('/login')} className="flex-1 text-left">
+          <button type="button" onClick={() => nav('/login')} className="min-h-[48px] flex-1 text-left">
             <div className="text-[15px] text-on-surface">登录后收听 GPASS 会员节目</div>
             <div className="mt-0.5 text-[13px] text-on-surface-variant">扫码登录 · 进度与收藏自动同步</div>
           </button>
@@ -206,7 +185,7 @@ export function DiscoverPage() {
           {/* 录音笔收成一张方格，排在会员节目网格最前面 */}
           {/* 摘除集合没到之前先不渲染，否则录音笔会先闪出来再消失 */}
           {!recorderIds.isLoading && (
-            <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-5 px-4 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-3 2xl:grid-cols-4">
+            <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-5 px-4 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-3 2xl:grid-cols-4">
               <SeriesTile className="col-span-2 lg:col-span-1" />
               {gpItems.map((r) => (
                 <RadioCard key={r.id} radio={r} queue={gpItems} />
@@ -214,7 +193,7 @@ export function DiscoverPage() {
             </div>
           )}
           {!getAuth() && (
-            <div className="mx-4 mt-5 flex items-center gap-3 rounded-xl bg-surface-container-high px-3 py-3">
+            <div className="mx-4 mt-5 flex items-center gap-3 rounded-2xl bg-surface-container-high px-3 py-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-timeline-container text-on-timeline-container">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z" />
@@ -223,27 +202,22 @@ export function DiscoverPage() {
               <div className="flex-1 text-[14px] leading-relaxed text-on-surface-variant">
                 会员节目只能试听；扫码登录已经有 GPASS 的账号后可以整段收听。
               </div>
-              <button
-                type="button"
-                onClick={() => nav('/login')}
-                className="h-9 shrink-0 rounded-full bg-primary px-4 text-[14px] font-medium text-on-primary"
-              >
+              <Button size="md" onClick={() => nav('/login')} className="shrink-0">
                 登录
-              </button>
+              </Button>
             </div>
           )}
-          {gp.isLoading && <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">正在挑会员节目…</div>}
-          {!gp.isLoading && gpItems.length === 0 && (
-            <div className="py-16 text-center text-[15px] text-on-surface-variant">没找到会员节目</div>
-          )}
+          {gp.isLoading && <Hint text="正在挑会员节目…" />}
+          {gp.isError && <Hint text="会员节目加载失败，请稍后重试" />}
+          {!gp.isLoading && !gp.isError && gpItems.length === 0 && <Hint text="没找到会员节目" />}
           {gp.hasNextPage && (
-            <button
-              type="button"
+            <Button
+              variant="outlined"
               onClick={() => void gp.fetchNextPage()}
-              className="mx-auto mt-6 mb-2 block h-12 rounded-full px-8 text-[15px] font-medium text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1]"
+              className="mx-auto mt-6 mb-2 flex"
             >
               {gp.isFetchingNextPage ? '正在翻找更多会员节目…' : '加载更多'}
-            </button>
+            </Button>
           )}
           {!gp.hasNextPage && gpItems.length > 0 && (
             <div className="py-8 text-center text-[13px] text-on-surface-variant">已经到底了 · 共 {gpItems.length} 期会员节目</div>
@@ -257,40 +231,51 @@ export function DiscoverPage() {
 
       {/* GPASS 页签有自己的加载更多 / 到底提示，这里只服务 最新 / 机核 / 入驻 */}
       {!isGpassTab && tab !== 'fm' && q.isLoading && <SkeletonGrid />}
+      {!isGpassTab && tab !== 'fm' && q.isError && (
+        <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center">
+          <div className="text-[15px] text-on-surface-variant">节目加载失败，请稍后重试</div>
+          <Button variant="outlined" className="mt-4" onClick={() => void q.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
       {!isGpassTab && tab !== 'fm' && q.hasNextPage && (
-        <button
-          type="button"
+        <Button
+          variant="outlined"
           onClick={() => void q.fetchNextPage()}
-          className="mx-auto mt-6 mb-2 block h-12 rounded-full px-8 text-[15px] font-medium text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1]"
+          className="mx-auto mt-6 mb-2 flex"
         >
           {q.isFetchingNextPage ? '加载中…' : '加载更多'}
-        </button>
+        </Button>
       )}
-      {/* 接着听：放在列表之后，不抢「最新 | 机核 | 入驻」三栏的首屏位置 */}
-      <ResumeRail />
 
       {!isGpassTab && tab !== 'fm' && !q.hasNextPage && items.length > 0 && (
         <div className="py-8 text-center text-[13px] text-on-surface-variant">已经到底了 · 共 {items.length} 期</div>
       )}
-      {!isGpassTab && tab !== 'fm' && !q.isLoading && items.length === 0 && (
-        <div className="py-16 text-center text-[15px] text-on-surface-variant">
-          {tab === 'imported' ? '这一页还没加载到入驻播客，拉一下「加载更多」' : '暂无节目'}
-        </div>
+      {!isGpassTab && tab !== 'fm' && !q.isLoading && !q.isError && items.length === 0 && (
+        <Hint text={tab === 'imported' ? '这一页还没加载到入驻播客，拉一下「加载更多」' : '暂无节目'} />
       )}
     </div>
   )
 }
 
 
+function Hint({ text }: { text: string }) {
+  return (
+    <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center text-[15px] text-on-surface-variant">
+      {text}
+    </div>
+  )
+}
+
 function SkeletonGrid() {
   return (
-    <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-6 px-4 sm:grid-cols-2 lg:grid-cols-3">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="animate-pulse">
+    <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5 px-4 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-3 2xl:grid-cols-4">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="animate-pulse rounded-2xl bg-surface-container-low p-2">
           <div className="aspect-video w-full rounded-xl bg-surface-container-highest" />
-          <div className="mt-2 h-3 w-1/3 rounded bg-surface-container-highest" />
-          <div className="mt-2 h-4 w-full rounded bg-surface-container-highest" />
-          <div className="mt-1.5 h-4 w-2/3 rounded bg-surface-container-highest" />
+          <div className="mt-2 h-12 w-full rounded-xl bg-surface-container-highest" />
+          <div className="mt-1 h-[2.8em] w-full rounded bg-surface-container-highest" />
         </div>
       ))}
     </div>
@@ -339,43 +324,48 @@ function ResumeRail() {
 
   return (
     <section className="mt-4">
-      <div className="mb-2 flex items-center justify-between px-4">
-        <h2 className="text-[17px] font-bold text-on-surface">接着听</h2>
-        <button type="button" onClick={() => nav('/me')} className="text-[14px] text-on-surface-variant">
-          全部记录
-        </button>
+      <div className="px-4">
+        <SectionTitle
+          title="接着听"
+          action={
+            <button
+              type="button"
+              onClick={() => nav('/me')}
+              className="min-h-[44px] rounded-full px-2 text-[14px] font-medium text-primary hover:bg-primary/[0.08] active:bg-primary/[0.1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              全部记录
+            </button>
+          }
+        />
       </div>
-      <div className="no-scrollbar flex gap-3 overflow-x-auto px-4 pb-1">
+      <div className="no-scrollbar flex touch-pan-x gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1">
         {rows.map((r) => {
           const pct = r.radio.duration > 0 ? Math.min(100, (r.progress / r.radio.duration) * 100) : 0
           return (
-            <div key={r.radioId} className="w-[220px] shrink-0">
+            <div key={r.radioId} className="w-[220px] shrink-0 rounded-2xl bg-surface-container-low p-2">
               <button
                 type="button"
                 onClick={() => {
                   void playTrack(toTrack(r.radio), undefined, r.progress)
                 }}
-                className="relative block w-full"
+                className="relative block w-full overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 aria-label={`继续播放 ${r.radio.title}`}
               >
                 <CoverImage
                   src={coverUrl(r.radio.thumb || r.radio.cover, 440, 248)}
-                  className="aspect-video w-full rounded-xl object-cover"
+                  className="aspect-video w-full object-cover"
                 />
-                <span className="absolute inset-0 flex items-center justify-center rounded-xl">
-                  {/* 媒体覆盖层：M3 允许的局部例外，用不透明的 scrim 保证图标在任意封面上都看得清 */}
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--m3-media-overlay)] text-inverse-on-surface">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M7 4l14 8-14 8z" />
-                    </svg>
+                <span className="absolute inset-0 flex items-center justify-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--m3-media-overlay)] text-white">
+                    <Icon name="play_arrow" size={24} />
                   </span>
                 </span>
                 <span className="absolute inset-x-2 bottom-2 h-[3px] overflow-hidden rounded-full bg-[var(--m3-scrim)]">
                   <span className="block h-full bg-primary" style={{ width: `${pct}%` }} />
                 </span>
               </button>
-              <div className="mt-1.5 line-clamp-2 text-[15px] leading-snug text-on-surface">{r.radio.title}</div>
-              <div className="mt-0.5 text-[13px] text-on-surface-variant">听到 {formatTime(r.progress)}</div>
+              <div className="mt-2 line-clamp-2 min-h-[2.8em] text-[15px] leading-[1.4] text-on-surface">{r.radio.title}</div>
+              <div className="mt-1 text-[13px] text-on-surface-variant">听到 {formatTime(r.progress)}</div>
             </div>
           )
         })}

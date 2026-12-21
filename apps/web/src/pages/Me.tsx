@@ -93,8 +93,8 @@ export function MePage() {
               type="button"
               onClick={() => setTab(t.id)}
               className={cn(
-                'relative pb-2 text-[17px] transition-colors',
-                tab === t.id ? 'font-bold text-primary' : 'text-on-surface-variant',
+                'relative flex min-h-[48px] items-center text-[16px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+                tab === t.id ? 'font-semibold text-primary' : 'text-on-surface-variant',
               )}
             >
               {t.label}
@@ -209,7 +209,7 @@ function HistoryRow({ radio, progress, at }: { radio: RadioListItem; progress: n
       <button type="button" onClick={() => nav(`/radio/${radio.id}`)} className="shrink-0" aria-label={radio.title}>
         <CoverImage src={coverUrl(radio.thumb || radio.cover, 240, 135)} className="h-[54px] w-[96px] rounded-lg object-cover" />
       </button>
-      <button type="button" onClick={() => nav(`/radio/${radio.id}`)} className="min-w-0 flex-1 text-left">
+      <button type="button" onClick={() => nav(`/radio/${radio.id}`)} className="min-h-[48px] min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
         <div className="line-clamp-2 text-[16px] leading-snug text-on-surface">{radio.title}</div>
         <div className="mt-1 flex items-center gap-1.5 text-[13px] text-on-surface-variant">
           <span className="truncate">{radio.categories[0]?.name ?? (radio.isFm ? '机核 FM' : '播客')}</span>

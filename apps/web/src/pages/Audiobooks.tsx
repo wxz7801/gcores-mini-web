@@ -1,17 +1,25 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { fetchAlbumDetail, fetchAlbumRadios, fetchAlbums, type AlbumItem } from '../api/gcores'
 import { CoverImage } from '../components/CoverImage'
 import { coverUrl, cn } from '../lib/format'
-import { useQuery } from '@tanstack/react-query'
 import { usePlayer } from '../store/player'
-import { toTrack } from '../components/RadioRow'
-import { RadioRow } from '../components/RadioRow'
+import { toTrack, RadioRow } from '../components/RadioRow'
+import { PageHeader } from '../components/AppShell'
+import { Button, IconButton } from '../components/Button'
+import { Icon } from '../components/Icon'
+
+function ListHint({ text }: { text: string }) {
+  return (
+    <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center text-[15px] text-on-surface-variant">
+      {text}
+    </div>
+  )
+}
 
 /**
- * 有声书：竖屏一行 3 个、横屏一行 4~6 个，间距放大；
- * 封面按 1:1 方图展示（API 里 album.cover 实际是 1000×1000 方图，
- * 用 3:4 容器 object-cover 会把书名/人物上下切掉）。
+ * 有声书：竖屏一行 2 个、横屏一行 4~6 个，方形封面网格；
+ * 封面按 1:1 方图展示（API 里 album.cover 实际是 1000×1000 方图）。
  */
 export function AudiobooksPage() {
   const nav = useNavigate()
@@ -29,49 +37,53 @@ export function AudiobooksPage() {
 
   return (
     <div className="pb-6">
-      <header className="sticky top-0 z-20 border-b border-outline-variant bg-surface-container-low px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3">
-        <h1 className="text-[28px] leading-none font-bold text-on-surface">有声书</h1>
-        <p className="mt-1.5 text-[14px] text-on-surface-variant">GPASS 会员专享 · 共 {total || '—'} 部</p>
-      </header>
+      <PageHeader>
+        <div className="px-4 pt-3 pb-3">
+          <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.01em] text-on-surface">有声书</h1>
+          <p className="mt-1 text-[14px] text-on-surface-variant">GPASS 会员专享 · 共 {total || '—'} 部</p>
+        </div>
+      </PageHeader>
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-7 px-4 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 px-4 pt-4 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {items.map((a) => (
           <AlbumTile key={a.id} album={a} onOpen={() => nav(`/album/${a.id}`)} />
         ))}
       </div>
 
       {q.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void q.fetchNextPage()}
-          className="mx-auto mt-8 block h-12 rounded-full border border-outline px-8 text-[15px] text-on-surface hover:bg-on-surface/[0.08]"
-        >
+        <Button variant="outlined" onClick={() => void q.fetchNextPage()} className="mx-auto mt-8 flex">
           {q.isFetchingNextPage ? '加载中…' : '加载更多'}
-        </button>
+        </Button>
       )}
-      {q.isLoading && <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">加载中…</div>}
-      {q.isError && <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">加载失败，请稍后重试</div>}
+      {q.isLoading && <ListHint text="加载中…" />}
+      {q.isError && (
+        <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center">
+          <div className="text-[15px] text-on-surface-variant">加载失败，请稍后重试</div>
+          <Button variant="outlined" className="mt-4" onClick={() => void q.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
+      {!q.isLoading && !q.isError && !items.length && <ListHint text="还没有有声书" />}
     </div>
   )
 }
 
 export function AlbumTile({ album, onOpen }: { album: AlbumItem; onOpen: () => void }) {
-  // 封面是 1:1 方图，这里按「方形封面 + 文字压在图下方」布局，
-  // 不要用 3:4 容器去裁切（会把书名和插图上下切掉）。
+  // 方形封面 + 标题 + 权限/价格信息都在图下方，保持基线对齐，不把关键文字压在封面上。
   return (
-    <button type="button" onClick={onOpen} className="group block text-left [container-type:inline-size]">
-      <div className="relative w-full overflow-hidden rounded-xl bg-surface-container-high" style={{ aspectRatio: '1 / 1' }}>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group flex flex-col rounded-2xl bg-surface-container-low p-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+    >
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-surface-container">
         <CoverImage src={coverUrl(album.cover, 360, 360)} className="h-full w-full object-cover" />
-        {album.isRequirePrivilege && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-md bg-timeline-container px-1.5 py-0.5 text-[12px] leading-none font-bold text-on-timeline-container">
-            GPASS
-          </span>
-        )}
       </div>
-      <div className="mt-2 line-clamp-2 min-h-[34px] text-[15px] leading-snug text-on-surface max-sm:text-[13px]">
+      <div className="mt-2 line-clamp-2 min-h-[2.8em] text-[14px] leading-[1.4] text-on-surface sm:text-[15px]">
         {album.title}
       </div>
-      <div className="mt-1 text-[13px] text-on-surface-variant">
+      <div className="mt-1 truncate text-[12px] text-on-surface-variant sm:text-[13px]">
         {album.isRequirePrivilege ? '会员专享' : album.isFree ? '免费' : `${album.credit} 积分`}
         {album.count ? ` · ${album.count} ${album.itemsLabel}` : ''}
       </div>
@@ -106,24 +118,25 @@ export function AlbumDetailPage() {
 
   return (
     <div className="pb-6">
-      {/* 给 NowPlaying 顶部提示条留出高度，避免压住标题 */}
-      <div className="pointer-events-none h-11" aria-hidden="true" />
-      <header className="sticky top-0 z-20 -mt-11 flex items-center gap-2 border-b border-outline-variant bg-surface-container-low px-2 pt-[max(8px,env(safe-area-inset-top))] pb-2">
-        <button type="button" onClick={() => nav(-1)} className="tap shrink-0 text-on-surface" aria-label="返回">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
-        <h1 className="min-w-0 flex-1 truncate text-[18px] font-bold text-on-surface">{title || '\u00a0'}</h1>
-      </header>
+      <PageHeader>
+        <div className="flex items-center gap-2 px-2 py-2">
+          <IconButton label="返回" onClick={() => nav(-1)}>
+            <Icon name="arrow_back" size={24} />
+          </IconButton>
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-surface-container-high">
+            {album?.cover && <CoverImage src={coverUrl(album.cover, 120)} className="h-full w-full object-cover" />}
+          </div>
+          <h1 className="min-w-0 flex-1 truncate text-[16px] font-semibold text-on-surface">{title || '\u00a0'}</h1>
+        </div>
+      </PageHeader>
 
       {/* 头图按 3:4 完整显示不做裁切；封面右侧只放标题和标签，简介整段落在封面下方 */}
-      <div className="flex items-start gap-4 px-4 pt-2">
-        <div className="w-[110px] shrink-0 overflow-hidden rounded-xl bg-surface-container-high" style={{ aspectRatio: '3 / 4' }}>
+      <div className="flex items-start gap-4 px-4 pt-4">
+        <div className="w-[112px] shrink-0 overflow-hidden rounded-xl bg-surface-container-high" style={{ aspectRatio: '3 / 4' }}>
           {album?.cover && <CoverImage src={coverUrl(album.cover, 330, 440)} className="h-full w-full object-cover" />}
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
-          <h1 className="text-[17px] leading-snug font-bold text-on-surface">
+          <h1 className="line-clamp-3 text-[19px] leading-snug font-semibold text-on-surface">
             {album?.title ?? (info.isLoading ? <span className="text-outline">加载中…</span> : '有声书')}
           </h1>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -146,8 +159,10 @@ export function AlbumDetailPage() {
       )}
 
       <div className="mt-4 flex gap-2 px-4">
-        <button
-          type="button"
+        <Button
+          size="lg"
+          className="flex-1"
+          disabled={!items.length}
           onClick={() => {
             if (anyCurrent) {
               toggle()
@@ -155,36 +170,41 @@ export function AlbumDetailPage() {
             }
             if (items[0]) void playTrack(toTrack(items[0]), items.map((r) => toTrack(r)))
           }}
-          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-primary text-[16px] font-medium text-on-primary hover:brightness-110 active:brightness-95"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            {anyCurrent && playing ? (
-              <>
-                <rect x="6" y="4" width="4" height="16" rx="1" />
-                <rect x="14" y="4" width="4" height="16" rx="1" />
-              </>
-            ) : (
-              <path d="M7 4l14 8-14 8z" />
-            )}
-          </svg>
+          <Icon name={anyCurrent && playing ? 'pause' : 'play_arrow'} size={22} />
           {anyCurrent && playing ? '暂停' : '从头听'}
-        </button>
+        </Button>
       </div>
 
-      <div className="mt-4 px-2">
+      <div className="mt-5 px-2">
         {items.map((r, i) => (
-          <div key={r.id} className="flex items-start">
-            <span className="w-8 shrink-0 pt-4 text-center text-[13px] text-outline">
+          <div
+            key={r.id}
+            className={cn(
+              'flex items-center rounded-xl',
+              r.id === currentId && 'bg-primary-container',
+            )}
+          >
+            <span className="w-8 shrink-0 text-center text-[13px] text-outline">
               {r.id === currentId ? <span className="text-primary">▶</span> : i + 1}
             </span>
-            <div className={cn('min-w-0 flex-1', r.id === currentId && 'bg-primary-container/40')}>
+            <div className="min-w-0 flex-1">
               <RadioRow radio={r} queue={items} />
             </div>
           </div>
         ))}
       </div>
 
-      {chapters.isLoading && <div className="px-4 py-10 text-center text-[15px] text-on-surface-variant">加载中…</div>}
+      {chapters.isLoading && <ListHint text="加载中…" />}
+      {chapters.isError && (
+        <div className="mx-4 mt-4 rounded-2xl bg-surface-container-low px-4 py-10 text-center">
+          <div className="text-[15px] text-on-surface-variant">章节加载失败，请稍后重试</div>
+          <Button variant="outlined" className="mt-4" onClick={() => void chapters.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
+      {!chapters.isLoading && !chapters.isError && !items.length && <ListHint text="这本书还没有章节" />}
     </div>
   )
 }
