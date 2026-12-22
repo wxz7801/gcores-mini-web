@@ -539,15 +539,14 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
                 />
               )}
               {/* 图：窄屏占满卡片宽度；sm 起当前播放章节放大为最大视觉焦点，非当前章节保持横向媒体图（按原比例显示完整画面，contain，不裁切；圆角只作用于背景和高亮环） */}
-              <div
-                className={cn(
-                  'relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-xl bg-surface-container-highest',
-                  active ? 'sm:w-[min(440px,52%)] xl:w-[440px]' : 'sm:w-[280px] xl:w-[320px]',
-                  active && 'ring-2 ring-primary ring-offset-2 ring-offset-surface-container-high',
-                )}
-              >
-                {t.asset ? (
+              {t.asset && (
+                <div
+                  className={cn(
                     'relative aspect-[16/9] min-h-0 w-full shrink-0 rounded-xl bg-surface-container-highest',
+                    active ? 'sm:w-[min(440px,52%)] xl:w-[440px]' : 'sm:w-[280px] xl:w-[320px]',
+                    active && 'ring-2 ring-primary ring-offset-2 ring-offset-surface-container-high',
+                  )}
+                >
                   <img
                     src={timelineImageUrl(t.asset)}
                     alt=""
@@ -557,12 +556,8 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
                     draggable={false}
                     className="h-full w-full object-contain"
                   />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-[13px] text-outline">
-                    无配图
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
 
               {/* 右：章节名 + 时间戳 → 正文，末尾箭头提示可点 */}
               <div className="flex min-w-0 flex-1 flex-col justify-center py-0.5">
