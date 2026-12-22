@@ -301,6 +301,12 @@ function SkeletonDetail() {
   )
 }
 
+/** 时间轴配图：CDN 文件键用 m_lfit 等比缩放到 480×480 内，不裁切；http/斜杠地址原样使用 */
+function timelineImageUrl(asset: string): string {
+  if (asset.startsWith('http') || asset.startsWith('/')) return asset
+  return `https://image.gcores.com/${asset}?x-oss-process=image/resize,limit_1,m_lfit,w_480,h_480/quality,q_90`
+}
+
 function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (sec: number) => void }) {
   const current = usePlayer((s) => s.current)
   const position = usePlayer((s) => s.position)
@@ -532,7 +538,7 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
                   className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-primary"
                 />
               )}
-              {/* 图：窄屏占满卡片宽度；sm 起当前播放章节放大为最大视觉焦点，非当前章节保持横向媒体图（按原图比例，contain，不裁切） */}
+              {/* 图：窄屏占满卡片宽度；sm 起当前播放章节放大为最大视觉焦点，非当前章节保持横向媒体图（按原比例显示完整画面，contain，不裁切；圆角只作用于背景和高亮环） */}
               <div
                 className={cn(
                   'relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-xl bg-surface-container-highest',
@@ -541,8 +547,9 @@ function TimelineList({ timelines, onJump }: { timelines: Timeline[]; onJump: (s
                 )}
               >
                 {t.asset ? (
+                    'relative aspect-[16/9] min-h-0 w-full shrink-0 rounded-xl bg-surface-container-highest',
                   <img
-                    src={coverUrl(t.asset, 480)}
+                    src={timelineImageUrl(t.asset)}
                     alt=""
                     referrerPolicy="no-referrer"
                     loading="lazy"
